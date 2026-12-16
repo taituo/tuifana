@@ -1,7 +1,13 @@
-//! `tuifana-store` — ring buffer and query cache (in-memory backend in M0;
-//! SQLite WAL bundled backend added in M3).
+//! `tuifana-store` — unified SQLite WAL metrics ring buffer and query cache.
 //!
 //! Rule: one writer.
+
+pub mod metrics;
+
+pub use metrics::{
+    BatchWriteStats, DEFAULT_MAX_BYTES, DEFAULT_RETENTION_MS, IngestSample, METRICS_SCHEMA_VERSION,
+    MetricsStore, SampleValue, SeriesKey, SeriesMeta, StoreConfig, StoreError,
+};
 
 use std::collections::HashMap;
 use tuifana_frame::DataFrame;

@@ -54,10 +54,14 @@ ratatui = { version = "0.29", default-features = false }
 # Unicode display width calculation to guarantee zero text overflow in cells (MIT OR Apache-2.0)
 unicode-width = "0.2"
 # Async runtime for data sources, scheduler, and socket server (MIT)
-tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 # CLI argument and subcommand parser for the tuifana binary (MIT OR Apache-2.0)
 clap = { version = "4.5", features = ["derive"] }
 # Cross-platform terminal raw mode, alternate screen, and SGR mouse events for the TUI binary (MIT)
 crossterm = "0.29"
 # Safe POSIX SIGINT/SIGTERM flags so interactive TUI restores terminal state cleanly (MIT OR Apache-2.0)
 signal-hook = "0.3"
+# Bundled SQLite WAL engine for unified metrics ring buffer and durable local stores (MIT)
+rusqlite = { version = "0.32", features = ["bundled"] }
+# Gzip decompression for OTLP HTTP metrics ingestion (MIT OR Apache-2.0)
+flate2 = "1.0"

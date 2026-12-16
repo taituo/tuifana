@@ -12,9 +12,11 @@ homepage.workspace = true
 workspace = true
 
 [dependencies]
+flate2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tuifana-frame.workspace = true
 tuifana-model.workspace = true
+tuifana-store.workspace = true

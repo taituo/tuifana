@@ -112,6 +112,48 @@ enum Commands {
         #[arg(long, default_value_t = DEFAULT_STORY_SEED)]
         seed: u64,
     },
+    /// Accept metrics over a 0600 Unix socket and optional 127.0.0.1 HTTP (with bearer token from env).
+    Listen {
+        /// SQLite WAL database path for unified metrics storage.
+        #[arg(long)]
+        db: PathBuf,
+        /// Unix domain socket path (mode 0600) accepting JSON lines and Influx line protocol.
+        #[arg(long)]
+        socket: Option<PathBuf>,
+        /// Optional loopback HTTP bind address (strictly 127.0.0.1:<port>) for JSONL, Influx, Prom remote write, and OTLP.
+        #[arg(long)]
+        http: Option<String>,
+        /// Environment variable holding the HTTP bearer token (required when --http is set; never passed on argv).
+        #[arg(long, default_value = "TUIFANA_INGEST_TOKEN")]
+        token_env: String,
+        /// Retention window in hours (default 24h).
+        #[arg(long, default_value_t = 24)]
+        retention_hours: u64,
+        /// Maximum SQLite database size in MiB before oldest eviction (default 256 MiB).
+        #[arg(long, default_value_t = 256)]
+        max_mb: u64,
+    },
+    /// Run TUIFANA headless as a background collector writing all sources into the unified store.
+    Serve {
+        /// SQLite WAL database path for unified metrics storage.
+        #[arg(long)]
+        db: PathBuf,
+        /// Unix domain socket path (mode 0600) accepting JSON lines and Influx line protocol.
+        #[arg(long)]
+        socket: Option<PathBuf>,
+        /// Optional loopback HTTP bind address (strictly 127.0.0.1:<port>).
+        #[arg(long)]
+        http: Option<String>,
+        /// Environment variable holding the HTTP bearer token (required when --http is set).
+        #[arg(long, default_value = "TUIFANA_INGEST_TOKEN")]
+        token_env: String,
+        /// Retention window in hours (default 24h).
+        #[arg(long, default_value_t = 24)]
+        retention_hours: u64,
+        /// Maximum SQLite database size in MiB before oldest eviction (default 256 MiB).
+        #[arg(long, default_value_t = 256)]
+        max_mb: u64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -180,7 +222,126 @@ fn run(cli: Cli) -> Result<(), String> {
             out,
             seed,
         } => cmd_export_frames(&dashboard, &out, seed),
+        Commands::Listen {
+            db,
+            socket,
+            http,
+            token_env,
+            retention_hours,
+            max_mb,
+        }
+        | Commands::Serve {
+            db,
+            socket,
+            http,
+            token_env,
+            retention_hours,
+            max_mb,
+        } => cmd_serve(
+            &db,
+            socket,
+            http.as_deref(),
+            &token_env,
+            retention_hours,
+            max_mb,
+        ),
     }
+}
+
+fn cmd_serve(
+    db_path: &std::path::Path,
+    socket: Option<PathBuf>,
+    http_arg: Option<&str>,
+    token_env: &str,
+    retention_hours: u64,
+    max_mb: u64,
+) -> Result<(), String> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+    use tuifana_source::listener::{ListenerConfig, RunningListener};
+    use tuifana_store::{MetricsStore, StoreConfig};
+
+    let http_bind = match http_arg {
+        Some(raw) => Some(
+            raw.parse::<std::net::SocketAddr>()
+                .map_err(|e| format!("invalid --http address '{raw}': {e}"))?,
+        ),
+        None => None,
+    };
+    let http_token = if http_bind.is_some() {
+        let tok = std::env::var(token_env).map_err(|_| {
+            format!("--http requires bearer token in environment variable {token_env}")
+        })?;
+        if tok.trim().is_empty() {
+            return Err(format!("environment variable {token_env} is empty"));
+        }
+        Some(tok)
+    } else {
+        None
+    };
+
+    let unix_socket = socket.or_else(|| {
+        if http_bind.is_none() {
+            let base = std::env::var_os("XDG_RUNTIME_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(std::env::temp_dir);
+            Some(base.join("tuifana").join("ingest.sock"))
+        } else {
+            None
+        }
+    });
+
+    let store_cfg = StoreConfig {
+        max_bytes: max_mb.saturating_mul(1024 * 1024),
+        retention_ms: (retention_hours as i64).saturating_mul(3_600 * 1_000),
+        ..StoreConfig::default()
+    };
+    let store =
+        MetricsStore::open(db_path, store_cfg).map_err(|e| format!("open store failed: {e}"))?;
+
+    let cfg = ListenerConfig {
+        unix_socket,
+        http_bind,
+        http_token,
+        ..ListenerConfig::default()
+    };
+    cfg.validate().map_err(|e| e.to_string())?;
+
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("tokio runtime failed: {e}"))?;
+
+    rt.block_on(async move {
+        let running = RunningListener::start(store, cfg)
+            .await
+            .map_err(|e| format!("listener failed to start: {e}"))?;
+
+        if let Some(ref p) = running.unix_path {
+            eprintln!(
+                "tuifana: listening on unix socket {} (mode 0600)",
+                p.display()
+            );
+        }
+        if let Some(addr) = running.http_addr {
+            eprintln!("tuifana: listening on http://{addr} (bearer token required)");
+        }
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        #[cfg(unix)]
+        {
+            let _ = signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&shutdown));
+            let _ =
+                signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&shutdown));
+        }
+
+        while !shutdown.load(Ordering::Relaxed) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        running.stop().await;
+        Ok(())
+    })
 }
 
 struct RenderCmdArgs<'a> {
