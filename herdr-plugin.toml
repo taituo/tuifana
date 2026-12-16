@@ -1,0 +1,42 @@
+id = "taituo.tuifana"
+name = "TUIFANA"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "Terminal-native Grafana dashboards and live herdr fleet telemetry inside herdr"
+platforms = ["linux", "macos"]
+
+[[panes]]
+id = "herd-tab"
+title = "TUIFANA Herd"
+placement = "tab"
+command = ["tuifana", "herd"]
+
+[[panes]]
+id = "herd-popup"
+title = "TUIFANA Herd (Popup)"
+placement = "popup"
+command = ["tuifana", "herd"]
+
+[[panes]]
+id = "panel-split"
+title = "TUIFANA Panel"
+placement = "split"
+command = ["tuifana", "tui"]
+
+[[actions]]
+id = "open"
+title = "TUIFANA: open herd view"
+contexts = ["workspace", "pane"]
+command = ["tuifana", "herd"]
+
+[[actions]]
+id = "pop"
+title = "TUIFANA: pop panel in split"
+contexts = ["pane", "workspace"]
+command = ["tuifana", "tui"]
+
+[[actions]]
+id = "pin"
+title = "TUIFANA: pin panel in session"
+contexts = ["pane", "workspace"]
+command = ["tuifana", "tui"]
