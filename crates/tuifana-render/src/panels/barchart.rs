@@ -723,10 +723,7 @@ fn paint_vert_bar_segment(
 
         for dx in 0..w {
             let cx = x.saturating_add(dx);
-            let prev_fg = buf
-                .cell((cx, y))
-                .map(|c| c.fg)
-                .filter(|&c| c != Color::Reset && c != theme.ridge() && c != theme.ice());
+            let prev_fg = existing_bar_color(buf, cx, y, theme);
 
             if seg_lo == cell_bot && seg_hi == cell_top {
                 // Full cell filled
@@ -814,10 +811,7 @@ fn paint_horiz_bar_segment(
         let filled = hi_e.min(cell_r).saturating_sub(lo_e.max(cell_l));
         if filled > 0 {
             let cx = x.saturating_add(col as u16);
-            let prev_fg = buf
-                .cell((cx, y))
-                .map(|c| c.fg)
-                .filter(|&c| c != Color::Reset && c != theme.ridge() && c != theme.ice());
+            let prev_fg = existing_bar_color(buf, cx, y, theme);
             let is_right_split = lo_e > cell_l && hi_e >= cell_r;
             if is_right_split
                 && !theme.is_no_color()
@@ -832,6 +826,39 @@ fn paint_horiz_bar_segment(
                 set_cell(buf, cx, y, sym, style);
             }
         }
+    }
+}
+
+fn existing_bar_color(buf: &Buffer, x: u16, y: u16, theme: &Theme) -> Option<Color> {
+    let cell = buf.cell((x, y))?;
+    let is_bar_glyph = matches!(
+        cell.symbol(),
+        "▁" | "▂"
+            | "▃"
+            | "▄"
+            | "▅"
+            | "▆"
+            | "▇"
+            | "█"
+            | "▀"
+            | "▔"
+            | "▏"
+            | "▎"
+            | "▍"
+            | "▌"
+            | "▋"
+            | "▊"
+            | "▉"
+            | "▐"
+    );
+    if !is_bar_glyph {
+        return None;
+    }
+    let fg = cell.fg;
+    if fg == Color::Reset || fg == theme.ridge() || fg == theme.ice() || fg == theme.snow() {
+        None
+    } else {
+        Some(fg)
     }
 }
 

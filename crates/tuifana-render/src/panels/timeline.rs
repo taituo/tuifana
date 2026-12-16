@@ -224,6 +224,14 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
         kind: HitKind::PlotArea,
     });
 
+    // Compute shared sorted discrete timestamps across lanes inside x_range for status-history
+    // so every sample gets its own cell whenever it fits and all lanes align vertically.
+    let discrete_grid: Vec<i64> = if discrete_cells {
+        collect_discrete_grid(&lanes, x_range)
+    } else {
+        Vec::new()
+    };
+
     for (idx, lane) in lanes.iter().take(shown).enumerate() {
         let y0 = body
             .y
@@ -254,6 +262,7 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
                 band_h,
                 thin_seam && idx + 1 < shown,
                 lane,
+                &discrete_grid,
                 x_range,
                 input.theme,
             );
@@ -433,6 +442,26 @@ fn paint_state_timeline_lane(
     }
 }
 
+fn collect_discrete_grid(lanes: &[StateLane], x_range: TimeRange) -> Vec<i64> {
+    let mut times: Vec<i64> = Vec::new();
+    for lane in lanes {
+        for p in &lane.points {
+            if p.time_ms >= x_range.from_ms && p.time_ms <= x_range.to_ms {
+                times.push(p.time_ms);
+            }
+        }
+    }
+    times.sort_unstable();
+    times.dedup();
+    times
+}
+
+#[derive(Debug, Clone)]
+struct BucketCell {
+    state: Option<ResolvedState>,
+    has_gap: bool,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint_status_history_lane(
     buf: &mut Buffer,
@@ -442,6 +471,7 @@ fn paint_status_history_lane(
     band_h: u16,
     thin_bottom_seam: bool,
     lane: &StateLane,
+    grid_times: &[i64],
     x_range: TimeRange,
     theme: &Theme,
 ) {
@@ -450,79 +480,181 @@ fn paint_status_history_lane(
         return;
     }
 
-    let (tile_w, step_w) = if w >= 24 {
-        (3usize, 4usize)
-    } else if w >= 12 {
-        (2usize, 3usize)
-    } else {
-        (1usize, 1usize)
-    };
-    let buckets = (w / step_w).max(1);
     let text_y = if thin_bottom_seam && band_h == 2 {
         y0
     } else {
         y0.saturating_add(band_h.saturating_sub(1) / 2)
     };
 
+    // Rule: never silently merge samples when one cell per sample fits in `plot_w`.
+    // Use uniform cell widths across all `n` samples (adapting down to 1 column before merging).
+    if !grid_times.is_empty() && grid_times.len() <= w {
+        let n = grid_times.len();
+        let tile_w = if n == 1 {
+            w.min(6)
+        } else if n * 2 - 1 <= w {
+            ((w + 1) / n).saturating_sub(1).max(1)
+        } else {
+            1usize
+        };
+        let bw = tile_w as u16;
+        let max_offset = w.saturating_sub(tile_w);
+        for (i, &t) in grid_times.iter().enumerate() {
+            let offset = if n <= 1 {
+                0
+            } else {
+                (i * max_offset) / (n - 1)
+            };
+            let bx = x.saturating_add(offset as u16);
+            if bx >= x.saturating_add(width) {
+                break;
+            }
+            let clamped_bw = bw.min(x.saturating_add(width).saturating_sub(bx));
+            let cell = sample_at_exact_time(&lane.points, t);
+            paint_status_cell(
+                buf,
+                bx,
+                y0,
+                clamped_bw,
+                band_h,
+                text_y,
+                thin_bottom_seam,
+                &cell,
+                theme,
+            );
+        }
+        return;
+    }
+
+    // Only when there are strictly more samples than terminal columns do we merge into
+    // 1-column buckets, explicitly marking any merged bucket that contains a gap.
+    let buckets = w.max(1);
     let span = x_range.duration_ms() as f64;
     for b in 0..buckets {
         let t0 = x_range.from_ms + ((b as f64) / (buckets as f64) * span).round() as i64;
         let t1 = x_range.from_ms + (((b + 1) as f64) / (buckets as f64) * span).round() as i64;
-        let bx = x.saturating_add((b * step_w) as u16);
-        let bw = (tile_w as u16).min(x.saturating_add(width).saturating_sub(bx));
-        let Some(st) = worst_state_in_bucket(&lane.points, t0, t1) else {
-            for dy in 0..band_h {
-                for dx in 0..bw {
-                    set_cell(
-                        buf,
-                        bx.saturating_add(dx),
-                        y0.saturating_add(dy),
-                        "·",
-                        theme.ridge_style(),
-                    );
-                }
-            }
-            continue;
-        };
+        let bx = x.saturating_add(b as u16);
+        let cell = bucket_state_with_gap(&lane.points, t0, t1, b + 1 == buckets);
+        paint_status_cell(
+            buf,
+            bx,
+            y0,
+            1,
+            band_h,
+            text_y,
+            thin_bottom_seam,
+            &cell,
+            theme,
+        );
+    }
+}
 
-        let style = if theme.is_no_color() {
-            Style::default().add_modifier(Modifier::REVERSED)
-        } else {
-            Style::default()
-                .fg(theme.contrasting_fg(st.rgb))
-                .bg(theme.adapt_rgb(st.rgb))
-                .add_modifier(Modifier::BOLD)
-        };
-        let seam_style = if theme.is_no_color() {
-            Style::default().add_modifier(Modifier::REVERSED)
-        } else {
-            Style::default().fg(theme.ice()).bg(theme.adapt_rgb(st.rgb))
-        };
+fn sample_at_exact_time(points: &[StatePoint], t: i64) -> BucketCell {
+    match points.binary_search_by_key(&t, |p| p.time_ms) {
+        Ok(idx) => {
+            let st = points.get(idx).and_then(|p| p.state.clone());
+            BucketCell {
+                has_gap: st.is_none(),
+                state: st,
+            }
+        }
+        Err(_) => BucketCell {
+            state: None,
+            has_gap: true,
+        },
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_status_cell(
+    buf: &mut Buffer,
+    bx: u16,
+    y0: u16,
+    bw: u16,
+    band_h: u16,
+    text_y: u16,
+    thin_bottom_seam: bool,
+    cell: &BucketCell,
+    theme: &Theme,
+) {
+    let Some(ref st) = cell.state else {
+        // Empty missing-data cell: draw quiet dotted placeholder (no colored fill).
         for dy in 0..band_h {
-            let is_seam_row = thin_bottom_seam && dy + 1 == band_h;
-            let (fill_glyph, row_style) = if is_seam_row {
-                ("▁", seam_style)
-            } else {
-                (" ", style)
-            };
             for dx in 0..bw {
                 set_cell(
                     buf,
                     bx.saturating_add(dx),
                     y0.saturating_add(dy),
-                    fill_glyph,
-                    row_style,
+                    "·",
+                    theme.ridge_style(),
                 );
             }
         }
-        if bw >= 3 && text_width(&st.label) <= usize::from(bw) {
-            let lw = text_width(&st.label) as u16;
-            let lx = bx.saturating_add(bw.saturating_sub(lw) / 2);
-            write_text(buf, lx, text_y, lw, &st.label, style);
+        return;
+    };
+
+    let style = if theme.is_no_color() {
+        Style::default().add_modifier(Modifier::REVERSED)
+    } else {
+        Style::default()
+            .fg(theme.contrasting_fg(st.rgb))
+            .bg(theme.adapt_rgb(st.rgb))
+            .add_modifier(Modifier::BOLD)
+    };
+    let seam_style = if theme.is_no_color() {
+        Style::default().add_modifier(Modifier::REVERSED)
+    } else {
+        Style::default().fg(theme.ice()).bg(theme.adapt_rgb(st.rgb))
+    };
+
+    // Merged cell containing both data and a gap: visibly mark the gap with a half-height
+    // fill / hollow gap indicator so missing data is never silently hidden.
+    if cell.has_gap {
+        let gap_fg_style = if theme.is_no_color() {
+            Style::default().add_modifier(Modifier::BOLD)
         } else {
-            let lx = bx.saturating_add(bw / 2);
-            write_text(buf, lx, text_y, 1, st.glyph, style);
+            Style::default()
+                .fg(theme.adapt_rgb(st.rgb))
+                .bg(theme.ice())
+                .add_modifier(Modifier::BOLD)
+        };
+        for dy in 0..band_h {
+            let ry = y0.saturating_add(dy);
+            for dx in 0..bw {
+                if band_h >= 2 && dy == 0 {
+                    set_cell(buf, bx.saturating_add(dx), ry, "◌", gap_fg_style);
+                } else {
+                    set_cell(buf, bx.saturating_add(dx), ry, "▄", gap_fg_style);
+                }
+            }
         }
+        return;
+    }
+
+    for dy in 0..band_h {
+        let is_seam_row = thin_bottom_seam && dy + 1 == band_h;
+        let (fill_glyph, row_style) = if is_seam_row {
+            ("▁", seam_style)
+        } else {
+            (" ", style)
+        };
+        for dx in 0..bw {
+            set_cell(
+                buf,
+                bx.saturating_add(dx),
+                y0.saturating_add(dy),
+                fill_glyph,
+                row_style,
+            );
+        }
+    }
+    if bw >= 2 && text_width(&st.label) <= usize::from(bw) {
+        let lw = text_width(&st.label) as u16;
+        let lx = bx.saturating_add(bw.saturating_sub(lw) / 2);
+        write_text(buf, lx, text_y, lw, &st.label, style);
+    } else {
+        let lx = bx.saturating_add(bw / 2);
+        write_text(buf, lx, text_y, 1, st.glyph, style);
     }
 }
 
@@ -541,15 +673,26 @@ fn state_at_time(points: &[StatePoint], t: i64) -> Option<ResolvedState> {
     points.get(idx - 1).and_then(|p| p.state.clone())
 }
 
-/// Aggregate all samples falling in `[t0, t1)` by worst severity (`✖ > ▲ > ▪ > ●`)
-/// so errors and warnings never vanish when downsampled onto narrow status-history panels.
-fn worst_state_in_bucket(points: &[StatePoint], t0: i64, t1: i64) -> Option<ResolvedState> {
+/// Aggregate all samples falling in `[t0, t1)` (inclusive of `t1` on the final bucket) by worst
+/// severity while recording whether any sample in the bucket was a null/missing-data gap.
+fn bucket_state_with_gap(
+    points: &[StatePoint],
+    t0: i64,
+    t1: i64,
+    inclusive_end: bool,
+) -> BucketCell {
     let mut found_in_bucket = false;
+    let mut has_gap = false;
     let mut best: Option<ResolvedState> = None;
     let mut best_rank: u8 = 0;
 
     for p in points {
-        if p.time_ms >= t0 && p.time_ms < t1 {
+        let in_bucket = if inclusive_end {
+            p.time_ms >= t0 && p.time_ms <= t1
+        } else {
+            p.time_ms >= t0 && p.time_ms < t1
+        };
+        if in_bucket {
             found_in_bucket = true;
             if let Some(ref st) = p.state {
                 let rank = severity_rank(st.glyph);
@@ -557,15 +700,24 @@ fn worst_state_in_bucket(points: &[StatePoint], t0: i64, t1: i64) -> Option<Reso
                     best = Some(st.clone());
                     best_rank = rank;
                 }
+            } else {
+                has_gap = true;
             }
         }
     }
 
     if found_in_bucket {
-        best
+        BucketCell {
+            state: best,
+            has_gap,
+        }
     } else {
         let mid = t0 + (t1.saturating_sub(t0)) / 2;
-        state_at_time(points, mid)
+        let st = state_at_time(points, mid);
+        BucketCell {
+            has_gap: st.is_none(),
+            state: st,
+        }
     }
 }
 

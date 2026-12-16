@@ -9,7 +9,7 @@ use crate::theme::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
-use tuifana_frame::{ColumnBucket, SeriesSummary, downsample_min_max, should_connect};
+use tuifana_frame::{SeriesSummary, downsample_min_max, should_connect};
 use tuifana_model::{
     Annotation, DrawStyle, FieldConfig, GradientMode, LineInterpolation, Rgb, ShowPoints,
     StackingMode, ThresholdSeverity, ThresholdsStyleMode, TimeRange, classify_threshold_color,
@@ -550,27 +550,25 @@ pub fn draw_stacked_series(
         return;
     }
 
-    let all_buckets: Vec<Vec<ColumnBucket>> = visible
+    let span = x_range.duration_ms();
+    if span <= 0 {
+        return;
+    }
+
+    // Resample each visible series densely onto every braille pixel column `0..pw`
+    // by linearly interpolating between connected samples while leaving real null gaps empty.
+    let all_cols: Vec<Vec<Option<f64>>> = visible
         .iter()
-        .map(|s| {
-            downsample_min_max(
-                s.times,
-                s.values,
-                x_range.from_ms,
-                x_range.to_ms,
-                pw,
-                s.config.custom.span_nulls,
-            )
-        })
+        .map(|s| resample_series_dense(s.times, s.values, x_range, pw, s.config.custom.span_nulls))
         .collect();
 
     let mut totals = vec![0.0_f64; pw];
     if stacking == StackingMode::Percent {
         for col in 0..pw {
             let mut sum = 0.0_f64;
-            for bvec in &all_buckets {
-                if let Some(v) = bvec.get(col).and_then(|b| b.last.map(|(_, v)| v.max(0.0))) {
-                    sum += v;
+            for cvec in &all_cols {
+                if let Some(v) = cvec.get(col).copied().flatten() {
+                    sum += v.max(0.0);
                 }
             }
             if let Some(slot) = totals.get_mut(col) {
@@ -581,12 +579,15 @@ pub fn draw_stacked_series(
 
     let mut cumulative = vec![0.0_f64; pw];
     for (s_idx, s) in visible.iter().enumerate() {
-        let Some(bvec) = all_buckets.get(s_idx) else {
+        let Some(cvec) = all_cols.get(s_idx) else {
             continue;
         };
         let mut prev_pt: Option<(usize, usize)> = None;
+        let mut cell_lo = vec![None::<f64>; cw];
+        let mut cell_hi = vec![None::<f64>; cw];
+
         for col in 0..pw {
-            let Some(v) = bvec.get(col).and_then(|b| b.last.map(|(_, val)| val)) else {
+            let Some(v) = cvec.get(col).copied().flatten() else {
                 prev_pt = None;
                 continue;
             };
@@ -607,7 +608,8 @@ pub fn draw_stacked_series(
             }
 
             if let Some(norm_hi) = axis.normalize(next_cum) {
-                let py = norm_to_pixel_y(norm_hi.clamp(0.0, 1.0), ph);
+                let clamped_hi = norm_hi.clamp(0.0, 1.0);
+                let py = norm_to_pixel_y(clamped_hi, ph);
                 if let Some((px0, py0)) = prev_pt {
                     canvas.draw_line(px0 as i32, py0 as i32, col as i32, py as i32, s.color);
                 } else {
@@ -615,17 +617,31 @@ pub fn draw_stacked_series(
                 }
                 prev_pt = Some((col, py));
 
-                if !theme.is_no_color() && col % 2 == 0 {
-                    let cx = (col / 2).min(cw.saturating_sub(1));
-                    let norm_lo = axis.normalize(prev_cum).unwrap_or(0.0).clamp(0.0, 1.0);
-                    let cy_top = norm_to_cell_y(norm_hi.clamp(0.0, 1.0), ch);
+                let cx = (col / 2).min(cw.saturating_sub(1));
+                let norm_lo = axis.normalize(prev_cum).unwrap_or(0.0).clamp(0.0, 1.0);
+                if let Some(slot) = cell_lo.get_mut(cx) {
+                    *slot = Some(norm_lo);
+                }
+                if let Some(slot) = cell_hi.get_mut(cx) {
+                    *slot = Some(clamped_hi);
+                }
+            }
+        }
+
+        if !theme.is_no_color() {
+            let tint = theme.surface_tint(s.rgb, 0.22);
+            for cx in 0..cw {
+                if let (Some(norm_lo), Some(norm_hi)) = (
+                    cell_lo.get(cx).copied().flatten(),
+                    cell_hi.get(cx).copied().flatten(),
+                ) {
+                    let cy_top = norm_to_cell_y(norm_hi, ch);
                     let cy_bot = norm_to_cell_y(norm_lo, ch);
                     let (y0, y1) = if cy_top <= cy_bot {
                         (cy_top, cy_bot)
                     } else {
                         (cy_bot, cy_top)
                     };
-                    let tint = theme.surface_tint(s.rgb, 0.22);
                     for cy in y0..=y1 {
                         canvas.set_bg(cx, cy, tint);
                     }
@@ -633,6 +649,74 @@ pub fn draw_stacked_series(
             }
         }
     }
+}
+
+/// Resample a time series densely across `0..pw` pixel columns, linearly interpolating
+/// between connected points while preserving explicit null gaps.
+fn resample_series_dense(
+    times: &[i64],
+    values: &[Option<f64>],
+    x_range: TimeRange,
+    pw: usize,
+    span_nulls: tuifana_model::SpanNulls,
+) -> Vec<Option<f64>> {
+    let mut out = vec![None; pw];
+    let n = times.len().min(values.len());
+    let span = x_range.duration_ms();
+    if n == 0 || pw == 0 || span <= 0 {
+        return out;
+    }
+
+    let time_to_px = |t: i64| -> f64 {
+        ((t - x_range.from_ms) as f64 / (span as f64)) * ((pw.saturating_sub(1)) as f64)
+    };
+
+    let mut prev: Option<(i64, f64, bool)> = None;
+    for i in 0..n {
+        let Some(&t) = times.get(i) else {
+            continue;
+        };
+        let val_opt = values.get(i).copied().flatten().filter(|v| v.is_finite());
+        let Some(v) = val_opt else {
+            if let Some((_, _, ref mut saw_null)) = prev {
+                *saw_null = true;
+            }
+            continue;
+        };
+
+        let px_f = time_to_px(t);
+        if px_f >= -0.5 && px_f <= (pw as f64) - 0.5 {
+            let col = px_f.round().clamp(0.0, (pw - 1) as f64) as usize;
+            if let Some(slot) = out.get_mut(col) {
+                *slot = Some(v);
+            }
+        }
+
+        if let Some((t0, v0, saw_null)) = prev {
+            let connect = should_connect(t0, t, saw_null, span_nulls);
+            if connect {
+                let p0 = time_to_px(t0);
+                let p1 = px_f;
+                let lo_col = p0.min(p1).ceil().max(0.0) as usize;
+                let hi_col = p0.max(p1).floor().min((pw - 1) as f64) as isize;
+                if hi_col >= lo_col as isize {
+                    let dp = p1 - p0;
+                    for col in lo_col..=(hi_col as usize) {
+                        let frac = if dp.abs() > 1e-9 {
+                            ((col as f64 - p0) / dp).clamp(0.0, 1.0)
+                        } else {
+                            1.0
+                        };
+                        if let Some(slot) = out.get_mut(col) {
+                            *slot = Some(v0 + (v - v0) * frac);
+                        }
+                    }
+                }
+            }
+        }
+        prev = Some((t, v, false));
+    }
+    out
 }
 
 /// Draw a single series as vertical eighth-block bars (`▁▂▃▄▅▆▇█`).

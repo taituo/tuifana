@@ -2,9 +2,9 @@
 //! sequential aurora ramp, native & pre-bucketed modes, linear & log Y axis,
 //! and mono density-shade fallback.
 
-use crate::axis::build_numeric_axis;
-use crate::chart::PlotFrame;
+use crate::axis::{NumericAxis, NumericTick, build_numeric_axis};
 use crate::chart::axes::{paint_left_y_axis, paint_time_x_axis};
+use crate::chart::{PlotFrame, norm_to_cell_y};
 use crate::chrome::{ChromeLayout, paint_empty_state, paint_error_body, paint_panel_chrome};
 use crate::output::{PanelRenderInput, PanelRenderOutput, SizeClass};
 use crate::text::{set_cell, text_width, write_text, write_text_right};
@@ -12,7 +12,7 @@ use crate::theme::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
-use tuifana_model::{Rgb, ScaleType, TimeRange, format_value};
+use tuifana_model::{Rgb, ScaleType, TimeRange, format_axis_ticks_consistent, format_value};
 
 struct HeatmapGrid {
     cols: usize,
@@ -23,6 +23,9 @@ struct HeatmapGrid {
     y_max: f64,
     x_range: TimeRange,
     log_base: Option<u8>,
+    /// When pre-bucketed, stores the ordered `(raw_name, parsed_numeric_bound)` per row
+    /// so the Y axis labels each equal-height bucket row with its true bound.
+    ordinal_buckets: Option<Vec<(String, Option<f64>)>>,
 }
 
 impl HeatmapGrid {
@@ -134,15 +137,19 @@ pub fn render_heatmap(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
     } else {
         2
     };
-    let y_axis = build_numeric_axis(
-        preview_grid.y_min,
-        preview_grid.y_max,
-        input.panel.field_config.defaults.min,
-        input.panel.field_config.defaults.max,
-        max_ticks,
-        unit,
-        preview_grid.log_base,
-    );
+    let y_axis = if let Some(ref buckets) = preview_grid.ordinal_buckets {
+        build_ordinal_bucket_axis(buckets, unit, usize::from(approx_h))
+    } else {
+        build_numeric_axis(
+            preview_grid.y_min,
+            preview_grid.y_max,
+            input.panel.field_config.defaults.min,
+            input.panel.field_config.defaults.max,
+            max_ticks,
+            unit,
+            preview_grid.log_base,
+        )
+    };
 
     let Some(frame) = PlotFrame::compute(
         body,
@@ -166,6 +173,11 @@ pub fn render_heatmap(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
     };
 
     let plot = frame.plot_area;
+    let y_axis = if let Some(ref buckets) = preview_grid.ordinal_buckets {
+        build_ordinal_bucket_axis(buckets, unit, usize::from(plot.height))
+    } else {
+        y_axis
+    };
     let Some(grid) =
         build_heatmap_grid(input, usize::from(plot.width), usize::from(plot.height) * 2)
     else {
@@ -402,6 +414,12 @@ fn build_prebucketed(
         return None;
     }
 
+    let ordinal_buckets: Vec<(String, Option<f64>)> = num_fields
+        .iter()
+        .zip(bounds.iter())
+        .map(|(f, &b)| (f.name.clone(), b.filter(|v| v.is_finite())))
+        .collect();
+
     Some(HeatmapGrid {
         cols,
         rows,
@@ -411,7 +429,86 @@ fn build_prebucketed(
         y_max,
         x_range,
         log_base,
+        ordinal_buckets: Some(ordinal_buckets),
     })
+}
+
+/// Build an ordinal Y axis whose ticks sit at the true vertical center of each
+/// equal-height pre-bucketed heatmap row, labelled with its real bucket bound.
+fn build_ordinal_bucket_axis(
+    buckets: &[(String, Option<f64>)],
+    unit: Option<&str>,
+    plot_height: usize,
+) -> NumericAxis {
+    let b_len = buckets.len().max(1);
+    let finite_vals: Vec<f64> = buckets.iter().filter_map(|(_, b)| *b).collect();
+    let min_v = finite_vals.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_v = finite_vals
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    let min_gap = finite_vals
+        .windows(2)
+        .filter_map(|w| {
+            let d = (w.get(1)? - w.first()?).abs();
+            if d > 1e-12 { Some(d) } else { None }
+        })
+        .fold(f64::INFINITY, f64::min);
+    let step_hint = if min_gap.is_finite() { min_gap } else { 1.0 };
+    let formatted_finite = format_axis_ticks_consistent(&finite_vals, unit, step_hint);
+
+    let mut fin_iter = formatted_finite.into_iter();
+    let all_labels: Vec<(f64, String, f64)> = buckets
+        .iter()
+        .enumerate()
+        .map(|(i, (raw, num))| {
+            let label = if num.is_some() {
+                fin_iter.next().unwrap_or_else(|| raw.clone())
+            } else {
+                raw.clone()
+            };
+            let norm = (i as f64 + 0.5) / (b_len as f64);
+            (num.unwrap_or(i as f64), label, norm)
+        })
+        .collect();
+
+    let h = plot_height.max(1);
+    let mut ticks: Vec<NumericTick> = Vec::with_capacity(all_labels.len());
+    let mut used_rows: Vec<usize> = Vec::with_capacity(all_labels.len());
+
+    // Prefer keeping bottom and top buckets, then fill non-colliding middle rows cleanly.
+    for (idx, (value, label, norm)) in all_labels.iter().enumerate() {
+        let cy = norm_to_cell_y(*norm, h);
+        let is_edge = idx == 0 || idx + 1 == all_labels.len();
+        if used_rows.contains(&cy) {
+            if is_edge && let Some(last) = ticks.last_mut() {
+                *last = NumericTick {
+                    value: *value,
+                    label: label.clone(),
+                    norm: *norm,
+                };
+            }
+            continue;
+        }
+        used_rows.push(cy);
+        ticks.push(NumericTick {
+            value: *value,
+            label: label.clone(),
+            norm: *norm,
+        });
+    }
+
+    NumericAxis {
+        min: if min_v.is_finite() { min_v } else { 0.0 },
+        max: if max_v.is_finite() {
+            max_v
+        } else {
+            b_len as f64
+        },
+        step: step_hint,
+        log_base: None,
+        ticks,
+    }
 }
 
 fn build_native(
@@ -496,6 +593,7 @@ fn build_native(
         y_max,
         x_range,
         log_base,
+        ordinal_buckets: None,
     })
 }
 

@@ -365,19 +365,32 @@ fn compute_histogram(
         return None;
     }
 
-    let default_buckets = match size_class {
-        SizeClass::Full => 12usize,
-        SizeClass::Compact => 8usize,
-        SizeClass::Tiny => 6usize,
-    };
-    let mut bucket_count = input
+    let opt_bucket_size = input
+        .panel
+        .options
+        .get("bucketSize")
+        .and_then(serde_json::Value::as_f64)
+        .filter(|&s| s.is_finite() && s > 0.0);
+    let opt_bucket_count = input
         .panel
         .options
         .get("bucketCount")
         .and_then(serde_json::Value::as_u64)
         .and_then(|n| usize::try_from(n).ok())
-        .unwrap_or(default_buckets)
-        .clamp(2, 32);
+        .filter(|&n| n >= 1);
+    let bucket_offset = input
+        .panel
+        .options
+        .get("bucketOffset")
+        .and_then(serde_json::Value::as_f64)
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0);
+
+    let default_target = match size_class {
+        SizeClass::Full => 30usize,
+        SizeClass::Compact => 12usize,
+        SizeClass::Tiny => 6usize,
+    };
 
     if (max_v - min_v).abs() < 1e-12 {
         let pad = if min_v.abs() > 1e-6 {
@@ -387,21 +400,20 @@ fn compute_histogram(
         };
         min_v -= pad;
         max_v += pad;
-        bucket_count = 3;
     }
 
-    let bucket_size = input
-        .panel
-        .options
-        .get("bucketSize")
-        .and_then(serde_json::Value::as_f64)
-        .filter(|&s| s.is_finite() && s > 0.0)
-        .unwrap_or_else(|| (max_v - min_v) / (bucket_count as f64));
-    let bucket_count = (((max_v - min_v) / bucket_size).ceil() as usize).clamp(2, 32);
+    let (hist_min, bucket_size, bucket_count) = compute_grafana_histogram_buckets(
+        min_v,
+        max_v,
+        opt_bucket_size,
+        opt_bucket_count,
+        bucket_offset,
+        default_target,
+    );
     let span = bucket_size * (bucket_count as f64);
 
     let edges: Vec<f64> = (0..bucket_count)
-        .map(|i| min_v + (i as f64 + 0.5) * bucket_size)
+        .map(|i| hist_min + (i as f64) * bucket_size)
         .collect();
     let unit = input.panel.field_config.defaults.unit.as_deref();
     let bucket_labels = format_axis_ticks_consistent(&edges, unit, bucket_size);
@@ -412,7 +424,7 @@ fn compute_histogram(
     for (idx, (name, vals)) in raw_series.into_iter().enumerate() {
         let mut counts = vec![0.0_f64; bucket_count];
         for v in vals {
-            let bi = (((v - min_v) / span.max(1e-12)) * (bucket_count as f64)).floor() as isize;
+            let bi = ((v - hist_min) / bucket_size).floor() as isize;
             let bi = bi.clamp(0, (bucket_count - 1) as isize) as usize;
             if let Some(c) = counts.get_mut(bi) {
                 *c += 1.0;
@@ -443,9 +455,62 @@ fn compute_histogram(
         series,
         total_samples,
         max_bucket_total,
-        x_min: min_v,
-        x_max: min_v + span,
+        x_min: hist_min,
+        x_max: hist_min + span,
     })
+}
+
+/// Compute aligned histogram buckets matching Grafana's documented `bucketSize`,
+/// `bucketCount`, and `bucketOffset` behaviour:
+/// - Explicit `bucketSize` takes precedence over `bucketCount`.
+/// - Otherwise picks the smallest nice step from `1, 2, 2.5, 4, 5, 10 * 10^k`
+///   whose aligned bucket span covers `[min_v, max_v]` in `<= target_count` buckets.
+/// - Aligns the lower bound downward to `floor((min_v - offset) / size) * size + offset`.
+fn compute_grafana_histogram_buckets(
+    min_v: f64,
+    max_v: f64,
+    opt_bucket_size: Option<f64>,
+    opt_bucket_count: Option<usize>,
+    bucket_offset: f64,
+    default_target: usize,
+) -> (f64, f64, usize) {
+    let span = (max_v - min_v).abs().max(1e-12);
+    let target = opt_bucket_count.unwrap_or(default_target).clamp(2, 100);
+
+    let bucket_size = if let Some(sz) = opt_bucket_size {
+        sz
+    } else {
+        let raw = (span / (target as f64)).max(1e-12);
+        let base_exp = raw.log10().floor() as i32;
+        const NICE_MANTISSAS: [f64; 6] = [1.0, 2.0, 2.5, 4.0, 5.0, 10.0];
+        let mut chosen = 10.0_f64.powi(base_exp + 1);
+        'search: for exp_off in 0..=4 {
+            let pow10 = 10.0_f64.powi(base_exp + exp_off);
+            for &m in &NICE_MANTISSAS {
+                let cand = m * pow10;
+                if cand < raw * 0.5 {
+                    continue;
+                }
+                let lo_idx = ((min_v - bucket_offset) / cand).floor();
+                let hi_idx = ((max_v - bucket_offset) / cand).ceil().max(lo_idx + 1.0);
+                let count = (hi_idx - lo_idx).round() as usize;
+                if count <= target {
+                    chosen = cand;
+                    break 'search;
+                }
+            }
+        }
+        chosen
+    };
+
+    let lo_idx = ((min_v - bucket_offset) / bucket_size).floor();
+    let mut hi_idx = ((max_v - bucket_offset) / bucket_size).ceil();
+    if hi_idx <= lo_idx {
+        hi_idx = lo_idx + 1.0;
+    }
+    let hist_min = lo_idx * bucket_size + bucket_offset;
+    let bucket_count = ((hi_idx - lo_idx).round() as usize).clamp(1, 200);
+    (hist_min, bucket_size, bucket_count)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -486,10 +551,7 @@ fn paint_hist_bar(
         let y = plot.y.saturating_add(row as u16);
         for dx in 0..w {
             let cx = x.saturating_add(dx);
-            let prev_fg = buf
-                .cell((cx, y))
-                .map(|c| c.fg)
-                .filter(|&c| c != Color::Reset && c != theme.ridge() && c != theme.ice());
+            let prev_fg = existing_bar_color(buf, cx, y, theme);
             if seg_lo == cell_bot && seg_hi == cell_top {
                 set_cell(buf, cx, y, "█", style);
             } else if seg_lo == cell_bot {
@@ -524,6 +586,23 @@ fn paint_hist_bar(
                 set_cell(buf, cx, y, sym, style);
             }
         }
+    }
+}
+
+fn existing_bar_color(buf: &Buffer, x: u16, y: u16, theme: &Theme) -> Option<Color> {
+    let cell = buf.cell((x, y))?;
+    let is_bar_glyph = matches!(
+        cell.symbol(),
+        "▁" | "▂" | "▃" | "▄" | "▅" | "▆" | "▇" | "█" | "▀" | "▔"
+    );
+    if !is_bar_glyph {
+        return None;
+    }
+    let fg = cell.fg;
+    if fg == Color::Reset || fg == theme.ridge() || fg == theme.ice() || fg == theme.snow() {
+        None
+    } else {
+        Some(fg)
     }
 }
 
@@ -563,5 +642,47 @@ fn render_tiny_hist(
             input.panel.title.as_str()
         };
         write_text(buf, body.x, body.y, rem, title, input.theme.title_style());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grafana_bucket_calculation_matches_recorded_payload_histogram() {
+        let raw = include_str!("../../tests/fixtures/grafana_11_4/panel-atlas.recorded.json");
+        let rec = tuifana_frame::parse_recorded_frames_json(raw).ok();
+        assert!(rec.is_some());
+        let frames = rec.map(|r| r.frames_for_panel(13)).unwrap_or_default();
+        assert!(!frames.is_empty());
+
+        let mut panel = tuifana_model::Panel::new(
+            13,
+            "Checkout Payload Histogram",
+            tuifana_model::PanelType::Histogram,
+        );
+        panel.field_config.defaults.unit = Some("bytes".to_owned());
+        panel.options = serde_json::json!({ "bucketCount": 10 });
+
+        let theme = crate::Theme::kaamos();
+        let input = PanelRenderInput {
+            panel: &panel,
+            frames: &frames,
+            theme: &theme,
+            size: ratatui::layout::Size::new(100, 24),
+            context: crate::RenderContext::default(),
+        };
+        let computed = compute_histogram(&input, SizeClass::Full);
+        assert!(computed.is_some());
+        if let Some(h) = computed {
+            assert_eq!(h.bucket_labels.len(), 8);
+            assert_eq!(h.total_samples, 280);
+            assert!((h.x_min - 0.0).abs() < 1e-6);
+            assert!((h.x_max - 32_000.0).abs() < 1e-6);
+            assert!((h.max_bucket_total - 81.0).abs() < 1e-6);
+            let sum_counts: f64 = h.series.iter().flat_map(|s| s.counts.iter()).copied().sum();
+            assert!((sum_counts - h.total_samples as f64).abs() < 1e-6);
+        }
     }
 }

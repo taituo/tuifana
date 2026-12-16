@@ -77,24 +77,18 @@ fn identical_states_always_share_the_same_color_across_lanes() {
         context: ctx.clone(),
     });
 
-    // Find every "WRN" tile cell in the rendered buffer across all lanes and verify
+    // Find every WRN tile ("WRN" or narrow warn glyph "▲") across all lanes and verify
     // every single one has the exact same warning background and foreground color.
     let mut wrn_styles = Vec::new();
     let area = out.buffer.area();
     for y in area.top()..area.bottom() {
-        for x in area.left()..area.right().saturating_sub(2) {
+        for x in area.left()..area.right() {
             let s0 = out.buffer.cell((x, y)).map(|c| c.symbol()).unwrap_or("");
-            let s1 = out
-                .buffer
-                .cell((x + 1, y))
-                .map(|c| c.symbol())
-                .unwrap_or("");
-            let s2 = out
-                .buffer
-                .cell((x + 2, y))
-                .map(|c| c.symbol())
-                .unwrap_or("");
-            if s0 == "W" && s1 == "R" && s2 == "N" {
+            let is_wrn_word = x + 2 < area.right()
+                && s0 == "W"
+                && out.buffer.cell((x + 1, y)).map(|c| c.symbol()) == Some("R")
+                && out.buffer.cell((x + 2, y)).map(|c| c.symbol()) == Some("N");
+            if is_wrn_word || s0 == "▲" {
                 let c = out.buffer.cell((x, y)).unwrap();
                 wrn_styles.push((y, c.fg, c.bg));
             }
