@@ -5,6 +5,7 @@
 
 pub mod axis;
 pub mod canvas;
+pub mod chart;
 pub mod chrome;
 pub mod output;
 pub mod panels;

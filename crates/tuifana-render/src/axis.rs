@@ -1,6 +1,6 @@
 //! Clean human-readable numeric and UTC time axis tick generators.
 
-use tuifana_model::{UtcDateTime, format_axis_tick};
+use tuifana_model::{UtcDateTime, format_axis_ticks_consistent};
 
 /// Computed numeric Y-axis scale and tick set.
 #[derive(Debug, Clone)]
@@ -110,19 +110,17 @@ pub fn build_numeric_axis(
     };
 
     let span = (nice_max - nice_min).max(1e-12);
-    let mut ticks = Vec::new();
+    let mut raw_ticks: Vec<(f64, f64)> = Vec::new();
+    let tick_step: f64;
 
     if forced_min.is_some() || forced_max.is_some() {
         // Generate evenly distributed clean ticks inside forced bounds.
         let intervals = (target_ticks - 1).max(1);
+        tick_step = span / (intervals as f64);
         for i in 0..=intervals {
             let norm = (i as f64) / (intervals as f64);
             let v = nice_min + span * norm;
-            ticks.push(NumericTick {
-                value: v,
-                label: format_axis_tick(v, unit, span / (intervals as f64)),
-                norm,
-            });
+            raw_ticks.push((v, norm));
         }
     } else {
         let count = ((nice_max - nice_min) / step).round().clamp(1.0, 16.0) as usize;
@@ -133,26 +131,30 @@ pub fn build_numeric_axis(
             1
         };
         let stride = stride.max(1);
+        tick_step = step * (stride as f64);
         let mut i = 0usize;
         while i <= count {
             let v = nice_min + (i as f64) * step;
             let norm = ((v - nice_min) / span).clamp(0.0, 1.0);
-            ticks.push(NumericTick {
-                value: v,
-                label: format_axis_tick(v, unit, step),
-                norm,
-            });
+            raw_ticks.push((v, norm));
             i += stride;
         }
         // Always include the top bound for visual framing
-        if ticks.last().is_none_or(|t| (t.norm - 1.0).abs() > 0.05) {
-            ticks.push(NumericTick {
-                value: nice_max,
-                label: format_axis_tick(nice_max, unit, step),
-                norm: 1.0,
-            });
+        if raw_ticks
+            .last()
+            .is_none_or(|&(_, n)| (n - 1.0).abs() > 0.05)
+        {
+            raw_ticks.push((nice_max, 1.0));
         }
     }
+
+    let raw_vals: Vec<f64> = raw_ticks.iter().map(|&(v, _)| v).collect();
+    let labels = format_axis_ticks_consistent(&raw_vals, unit, tick_step);
+    let ticks: Vec<NumericTick> = raw_ticks
+        .into_iter()
+        .zip(labels)
+        .map(|((value, norm), label)| NumericTick { value, label, norm })
+        .collect();
 
     NumericAxis {
         min: nice_min,
@@ -186,18 +188,22 @@ fn build_log_axis(
         .ceil()
         .max(1.0) as i32;
 
-    let mut ticks = Vec::new();
+    let mut raw_ticks = Vec::new();
     let mut e = min_exp;
     while e <= max_exp {
         let v = b.powi(e);
         let norm = f64::from(e - min_exp) / exp_span;
-        ticks.push(NumericTick {
-            value: v,
-            label: format_axis_tick(v, unit, v),
-            norm,
-        });
+        raw_ticks.push((v, norm));
         e += step_exp;
     }
+
+    let raw_vals: Vec<f64> = raw_ticks.iter().map(|&(v, _)| v).collect();
+    let labels = format_axis_ticks_consistent(&raw_vals, unit, min_val);
+    let ticks: Vec<NumericTick> = raw_ticks
+        .into_iter()
+        .zip(labels)
+        .map(|((value, norm), label)| NumericTick { value, label, norm })
+        .collect();
 
     NumericAxis {
         min: min_val,
@@ -359,5 +365,25 @@ mod tests {
         let axis = build_numeric_axis(0.0, 134.6, Some(0.0), None, 5, Some("ms"), None);
         assert!(axis.max >= 134.6);
         assert_eq!(axis.ticks[0].value, 0.0);
+        // Every tick on one axis must share the exact same unit ("ms").
+        for tick in &axis.ticks {
+            assert!(
+                tick.label.ends_with(" ms"),
+                "expected consistent ms unit, got {:?}",
+                tick.label
+            );
+        }
+    }
+
+    #[test]
+    fn y_axis_never_mixes_units_across_magnitude_boundaries() {
+        let axis = build_numeric_axis(0.0, 2000.0, Some(0.0), None, 5, Some("ms"), None);
+        for tick in &axis.ticks {
+            assert!(
+                tick.label.ends_with(" s"),
+                "expected all ticks in seconds when axis peaks at 2s, got {:?}",
+                tick.label
+            );
+        }
     }
 }

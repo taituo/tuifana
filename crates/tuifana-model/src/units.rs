@@ -295,6 +295,227 @@ pub fn format_axis_tick(value: f64, unit: Option<&str>, step: f64) -> String {
     format_value(v, unit, decimals).text
 }
 
+/// Format an entire set of axis ticks using ONE shared scale and unit suffix,
+/// determined by the axis's peak magnitude. Guarantees ticks on one axis never
+/// mix units (e.g. `150 ms` down to `0 ms`, or `2 s` down to `0 s`, never `150 ms` and `0 s`).
+#[must_use]
+pub fn format_axis_ticks_consistent(values: &[f64], unit: Option<&str>, step: f64) -> Vec<String> {
+    let max_abs = values
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .map(f64::abs)
+        .fold(0.0_f64, f64::max);
+
+    let (scale_mul, prefix, suffix) = axis_scale_for_unit(classify_unit(unit), max_abs);
+    let scaled_step = (step * scale_mul).abs();
+    let decimals = infer_scaled_tick_decimals(scaled_step);
+
+    values
+        .iter()
+        .map(|&raw| {
+            if !raw.is_finite() {
+                return format_value(raw, unit, None).text;
+            }
+            let scaled = raw * scale_mul;
+            let clean = if scaled.abs() < 1e-12 { 0.0 } else { scaled };
+            let num = format_tick_number(clean, decimals);
+            if prefix.is_empty() {
+                format!("{num}{suffix}")
+            } else if let Some(rest) = num.strip_prefix('-') {
+                format!("-{prefix}{rest}{suffix}")
+            } else {
+                format!("{prefix}{num}{suffix}")
+            }
+        })
+        .collect()
+}
+
+fn axis_scale_for_unit(kind: UnitKind, max_abs: f64) -> (f64, String, String) {
+    match kind {
+        UnitKind::None | UnitKind::Unknown(_) => {
+            if max_abs >= 1e9 {
+                pick_si_scale(max_abs, "")
+            } else {
+                (1.0, String::new(), String::new())
+            }
+        }
+        UnitKind::Short => pick_si_scale(max_abs, ""),
+        UnitKind::Percent => {
+            if max_abs >= 1e6 {
+                let (m, _, s) = pick_si_scale(max_abs, "");
+                (m, String::new(), format!("{s}%"))
+            } else {
+                (1.0, String::new(), "%".to_owned())
+            }
+        }
+        UnitKind::PercentUnit => (100.0, String::new(), "%".to_owned()),
+        UnitKind::Bool | UnitKind::BoolYesNo | UnitKind::BoolOnOff => {
+            (1.0, String::new(), String::new())
+        }
+        UnitKind::BytesIec => pick_base_scale(
+            max_abs,
+            1024.0,
+            &[" B", " KiB", " MiB", " GiB", " TiB", " PiB", " EiB"],
+        ),
+        UnitKind::BytesSi => pick_base_scale(
+            max_abs,
+            1000.0,
+            &[" B", " KB", " MB", " GB", " TB", " PB", " EB"],
+        ),
+        UnitKind::BitsIec => pick_base_scale(
+            max_abs,
+            1024.0,
+            &[" b", " Kib", " Mib", " Gib", " Tib", " Pib"],
+        ),
+        UnitKind::BitsSi => {
+            pick_base_scale(max_abs, 1000.0, &[" b", " kb", " Mb", " Gb", " Tb", " Pb"])
+        }
+        UnitKind::KBytes => {
+            let (m, p, s) = pick_base_scale(
+                max_abs * 1000.0,
+                1000.0,
+                &[" B", " KB", " MB", " GB", " TB", " PB"],
+            );
+            (m * 1000.0, p, s)
+        }
+        UnitKind::MBytes => {
+            let (m, p, s) = pick_base_scale(
+                max_abs * 1_000_000.0,
+                1000.0,
+                &[" B", " KB", " MB", " GB", " TB", " PB"],
+            );
+            (m * 1_000_000.0, p, s)
+        }
+        UnitKind::GBytes => {
+            let (m, p, s) = pick_base_scale(
+                max_abs * 1_000_000_000.0,
+                1000.0,
+                &[" B", " KB", " MB", " GB", " TB", " PB"],
+            );
+            (m * 1_000_000_000.0, p, s)
+        }
+        UnitKind::BytesPerSecIec => pick_base_scale(
+            max_abs,
+            1024.0,
+            &[" B/s", " KiB/s", " MiB/s", " GiB/s", " TiB/s"],
+        ),
+        UnitKind::BytesPerSecSi => pick_base_scale(
+            max_abs,
+            1000.0,
+            &[" B/s", " KB/s", " MB/s", " GB/s", " TB/s"],
+        ),
+        UnitKind::BitsPerSecSi => pick_base_scale(
+            max_abs,
+            1000.0,
+            &[" b/s", " kb/s", " Mb/s", " Gb/s", " Tb/s"],
+        ),
+        UnitKind::Ns => pick_time_scale(max_abs * 1e-9, 1e-9, " ns"),
+        UnitKind::Us => pick_time_scale(max_abs * 1e-6, 1e-6, " µs"),
+        UnitKind::Ms | UnitKind::DurationMs => pick_time_scale(max_abs * 1e-3, 1e-3, " ms"),
+        UnitKind::Sec | UnitKind::DurationSec => pick_time_scale(max_abs, 1.0, " s"),
+        UnitKind::Min => pick_time_scale(max_abs * 60.0, 60.0, " m"),
+        UnitKind::Hour => pick_time_scale(max_abs * 3600.0, 3600.0, " h"),
+        UnitKind::Day => pick_time_scale(max_abs * 86400.0, 86400.0, " d"),
+        UnitKind::DateTimeIso => (1.0, String::new(), String::new()),
+        UnitKind::Currency(sym) => {
+            let (m, _, s) = pick_si_scale(max_abs, "");
+            (m, sym.to_owned(), s)
+        }
+        UnitKind::FixedSuffix(suffix) => (1.0, String::new(), suffix.to_owned()),
+        UnitKind::SiSuffix(base) => pick_si_scale(max_abs, base),
+        UnitKind::CustomSuffix(suffix) => {
+            let spaced = if suffix.starts_with(' ') || suffix.starts_with('%') {
+                suffix
+            } else {
+                format!(" {suffix}")
+            };
+            (1.0, String::new(), spaced)
+        }
+    }
+}
+
+fn pick_si_scale(max_abs: f64, base_unit: &str) -> (f64, String, String) {
+    const PREFIXES: &[&str] = &["", "K", "M", "G", "T", "P", "E"];
+    let mut scaled = max_abs;
+    let mut divisor = 1.0_f64;
+    let mut idx = 0usize;
+    while scaled >= 1000.0 && idx + 1 < PREFIXES.len() {
+        scaled /= 1000.0;
+        divisor *= 1000.0;
+        idx += 1;
+    }
+    let p = PREFIXES.get(idx).copied().unwrap_or("");
+    let suffix = match (p.is_empty(), base_unit.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => format!(" {p}"),
+        (true, false) => format!(" {base_unit}"),
+        (false, false) => format!(" {p}{base_unit}"),
+    };
+    (1.0 / divisor, String::new(), suffix)
+}
+
+fn pick_base_scale(max_abs: f64, base: f64, units: &[&str]) -> (f64, String, String) {
+    let mut scaled = max_abs;
+    let mut divisor = 1.0_f64;
+    let mut idx = 0usize;
+    while scaled >= base && idx + 1 < units.len() {
+        scaled /= base;
+        divisor *= base;
+        idx += 1;
+    }
+    let suffix = units.get(idx).copied().unwrap_or("");
+    (1.0 / divisor, String::new(), suffix.to_owned())
+}
+
+fn pick_time_scale(max_seconds: f64, to_seconds: f64, zero_suffix: &str) -> (f64, String, String) {
+    if max_seconds == 0.0 {
+        return (1.0, String::new(), zero_suffix.to_owned());
+    }
+    let (sec_mul, suffix) = if max_seconds < 1e-6 {
+        (1e9, " ns")
+    } else if max_seconds < 1e-3 {
+        (1e6, " µs")
+    } else if max_seconds < 1.0 {
+        (1e3, " ms")
+    } else if max_seconds < 60.0 {
+        (1.0, " s")
+    } else if max_seconds < 3_600.0 {
+        (1.0 / 60.0, " m")
+    } else if max_seconds < 86_400.0 {
+        (1.0 / 3_600.0, " h")
+    } else {
+        (1.0 / 86_400.0, " d")
+    };
+    (to_seconds * sec_mul, String::new(), suffix.to_owned())
+}
+
+fn infer_scaled_tick_decimals(scaled_step: f64) -> Option<u8> {
+    if !scaled_step.is_finite() || scaled_step <= 0.0 {
+        return None;
+    }
+    if scaled_step >= 1.0 && (scaled_step - scaled_step.round()).abs() < 1e-6 {
+        Some(0)
+    } else if scaled_step >= 0.1 {
+        Some(1)
+    } else if scaled_step >= 0.01 {
+        Some(2)
+    } else {
+        Some(3)
+    }
+}
+
+fn format_tick_number(value: f64, decimals: Option<u8>) -> String {
+    if value.abs() >= 1e9 {
+        return format!("{value:.2e}");
+    }
+    if (value - value.round()).abs() < 1e-9 && value.abs() < 1e6 {
+        return format!("{:.0}", value.round());
+    }
+    let raw = format_number(value, decimals);
+    trim_trailing_zeros(&raw)
+}
+
 fn infer_tick_decimals(step: f64, abs_v: f64) -> Option<u8> {
     if !step.is_finite() || step <= 0.0 {
         return None;
@@ -519,5 +740,23 @@ mod tests {
         let f = format_value(10.0, Some("widgets_per_fortnight"), None);
         assert_eq!(f.unknown_unit.as_deref(), Some("widgets_per_fortnight"));
         assert!(!is_known_unit("widgets_per_fortnight"));
+    }
+
+    #[test]
+    fn axis_ticks_share_one_consistent_unit() {
+        let ms_ticks =
+            format_axis_ticks_consistent(&[0.0, 30.0, 60.0, 90.0, 120.0, 150.0], Some("ms"), 30.0);
+        assert_eq!(
+            ms_ticks,
+            vec!["0 ms", "30 ms", "60 ms", "90 ms", "120 ms", "150 ms"]
+        );
+
+        let sec_ticks =
+            format_axis_ticks_consistent(&[0.0, 500.0, 1000.0, 1500.0, 2000.0], Some("ms"), 500.0);
+        assert_eq!(sec_ticks, vec!["0 s", "0.5 s", "1 s", "1.5 s", "2 s"]);
+
+        let byte_ticks =
+            format_axis_ticks_consistent(&[0.0, 1024.0, 2048.0, 4096.0], Some("bytes"), 1024.0);
+        assert_eq!(byte_ticks, vec!["0 KiB", "1 KiB", "2 KiB", "4 KiB"]);
     }
 }

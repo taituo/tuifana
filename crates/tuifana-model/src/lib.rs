@@ -32,8 +32,8 @@ pub use time::{
     parse_duration_ms, parse_iso8601_utc, parse_time_expr,
 };
 pub use units::{
-    FormattedValue, UnitKind, classify_unit, format_axis_tick, format_value, is_known_unit,
-    unit_badge,
+    FormattedValue, UnitKind, classify_unit, format_axis_tick, format_axis_ticks_consistent,
+    format_value, is_known_unit, unit_badge,
 };
 pub use variables::{
     InterpolationContext, TemplateVariable, VariableOption, VariableType, interpolate_string,

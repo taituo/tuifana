@@ -170,10 +170,13 @@ fn round_down_ms(ms: i64, unit: &str) -> Option<i64> {
     Some(ms.div_euclid(bucket).saturating_mul(bucket))
 }
 
-/// Format a calm data-age badge for panel title rails (`0s`, `5s`, `2m`, `1h`, `3d`).
+/// Format a calm data-age badge for panel title rails (`now`, `5s`, `2m`, `3h`, `2d`).
 #[must_use]
 pub fn format_age_ms(ms: i64) -> String {
     let secs = ms.unsigned_abs() / 1_000;
+    if secs == 0 {
+        return "now".to_owned();
+    }
     if secs < 60 {
         return format!("{secs}s");
     }
@@ -354,5 +357,15 @@ mod tests {
         let dt = UtcDateTime::from_epoch_ms(ms);
         assert_eq!(dt.format_iso_seconds(), "2024-12-16T12:00:00Z");
         assert_eq!(parse_iso8601_utc("2024-12-16T12:00:00Z"), Some(ms));
+    }
+
+    #[test]
+    fn formats_data_age_cleanly() {
+        assert_eq!(format_age_ms(0), "now");
+        assert_eq!(format_age_ms(850), "now");
+        assert_eq!(format_age_ms(5_000), "5s");
+        assert_eq!(format_age_ms(120_000), "2m");
+        assert_eq!(format_age_ms(10_800_000), "3h");
+        assert_eq!(format_age_ms(172_800_000), "2d");
     }
 }

@@ -122,6 +122,24 @@ impl BrailleCanvas {
         }
     }
 
+    /// Draw a quiet dotted horizontal gridline as underlay every `stride` cells on row `cy`.
+    pub fn draw_sparse_horizontal_underlay(
+        &mut self,
+        cy: usize,
+        stride: usize,
+        glyph: &'static str,
+        color: Color,
+    ) {
+        let step = stride.max(1);
+        let mut cx = 0;
+        while cx < self.cell_w {
+            if let Some(cell) = self.cell_mut(cx, cy) {
+                cell.underlay = Some((glyph, color));
+            }
+            cx += step;
+        }
+    }
+
     /// Draw a vertical hairline (annotation or crosshair) as underlay at cell column `cx`.
     pub fn draw_vertical_underlay(&mut self, cx: usize, glyph: &'static str, color: Color) {
         for cy in 0..self.cell_h {
