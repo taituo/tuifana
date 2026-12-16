@@ -141,8 +141,7 @@ async function draw(){
   g.fillStyle=bg0;g.fillRect(0,0,W*n,H*rows.length);
   let txt='';
   rows.forEach((r,y)=>{let x=0;for(const[str,f,b,fl]of r){let F=d.colors[f]||fg0,B=d.colors[b]||bg0;if(fl&2)[F,B]=[B,F];const L=[...str];
-    g.fillStyle=B;g.fillRect(x*W,y*H,L.length*W,H);g.fillStyle=F;for(const ch of L){glyph(ch,x*W,y*H,W,H,fl&1);x++}txt+=str}txt=txt.trimEnd()+'
-'});
+    g.fillStyle=B;g.fillRect(x*W,y*H,L.length*W,H);g.fillStyle=F;for(const ch of L){glyph(ch,x*W,y*H,W,H,fl&1);x++}txt+=str}txt=txt.trimEnd()+'\n'});
   $('txt').textContent=txt;$('wo').textContent=n+' columns';
 }
 function fit(){if(!touched)w.value=Math.max(48,Math.min(160,Math.round((stage.clientWidth-40)/9.2/8)*8));draw()}

@@ -6,6 +6,14 @@ Docs and gallery: https://taituo.github.io/tuifana/
 
 TUIFANA is an independent project, not affiliated with or endorsed by Grafana Labs.
 
+## Next to real Grafana
+
+Same recorded data, same time range, made-up shop incident. Grafana 11.4.0 on the left, TUIFANA on the right. TUIFANA's side is drawn from its exact terminal output.
+
+![Four panels side by side: latency, error rate, gauges and state timeline in Grafana and in TUIFANA](docs/assets/compare/side-by-side.png)
+
+[More pairs](https://taituo.github.io/tuifana/compare.html), including what is left out and why.
+
 ## Sample output
 
 Generated directly by `cargo run -- render --width 80 --height 24 --format text --focused`:
@@ -116,7 +124,7 @@ From [docs/DESIGN.md](docs/DESIGN.md):
 See [docs/PLAN.md](docs/PLAN.md) for the full milestone order:
 
 - **M0 (Done):** Cargo workspace, Kaamos/Paper/Mono themes, deterministic demo source, pure render API, shared chart modules, golden-test harness, `tuifana render`, and `timeseries`.
-- **M1 (In progress):** All 14 core panels (`row` through `geomap`) with full/compact/tiny + edge-case goldens, `--format svg`, and `tuifana demo`.
+- **M1 (Done):** All 14 core panels (`row` through `geomap`) with full/compact/tiny + edge-case goldens, `--format svg`, and `tuifana demo`.
 - **Story data, examples, comparison kit, and docs site:** Deterministic multi-service shop telemetry story, `examples/panel-atlas.json` and `examples/incident-room.json`, `compare/` recorded-frame side-by-side kit, and static Kaamos Pages site under `docs/`.
 - **M2 Interaction:** Full mouse + keyboard TUI (click focus, row fold, legend isolate/toggle, shared crosshair & tooltip, drag time zoom, wheel zoom/pan, double-click zoom out & fullscreen, drag table column resize, click header sort), terminal restore on exit/panic/signals, and PTY byte-sequence tests.
 - **M2.5 Agent slice:** `0600` Unix socket command bus, `tuifana mcp` stdio server, cherry-picked multi-dashboard views, and `tuifana pop <id>` for herdr/tmux.
