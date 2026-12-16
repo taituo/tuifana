@@ -317,6 +317,7 @@ pub fn cmd_work(args: WorkCmdArgs<'_>) -> Result<(), String> {
                 last_commit_age_ms: it.last_commit_ms.map(|ts| now_ms.saturating_sub(ts)),
                 conflicts: it.conflicts,
                 progress_text: it.format_progress(),
+                sidetrack_text: String::new(),
                 updated_age_ms: now_ms.saturating_sub(it.updated_ms),
             }
         })

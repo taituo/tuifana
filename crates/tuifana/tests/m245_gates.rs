@@ -155,6 +155,7 @@ fn m245_gate_5000_rows_scroll_within_frame_budget() {
             } else {
                 String::new()
             },
+            sidetrack_text: String::new(),
             updated_age_ms: (i as i64) * 1_000,
         });
     }

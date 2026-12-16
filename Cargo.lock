@@ -923,6 +923,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tuifana-agent",
+ "tuifana-classify",
  "tuifana-core",
  "tuifana-frame",
  "tuifana-model",
@@ -939,8 +940,10 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+ "tuifana-classify",
  "tuifana-core",
  "tuifana-model",
+ "tuifana-store",
 ]
 
 [[package]]

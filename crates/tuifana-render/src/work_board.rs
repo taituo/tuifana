@@ -33,11 +33,12 @@ pub enum WorkColumn {
     LastCommitAge,
     Conflicts,
     Progress,
+    Sidetrack,
     Updated,
 }
 
 impl WorkColumn {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Title,
         Self::Class,
         Self::ClassConfidence,
@@ -56,6 +57,7 @@ impl WorkColumn {
         Self::LastCommitAge,
         Self::Conflicts,
         Self::Progress,
+        Self::Sidetrack,
         Self::Updated,
     ];
 
@@ -80,6 +82,7 @@ impl WorkColumn {
             Self::LastCommitAge => "last_commit_age",
             Self::Conflicts => "conflicts",
             Self::Progress => "progress",
+            Self::Sidetrack => "sidetrack",
             Self::Updated => "updated",
         }
     }
@@ -114,6 +117,7 @@ impl WorkColumn {
             Self::LastCommitAge => "Commit Age",
             Self::Conflicts => "Conf.",
             Self::Progress => "Progress",
+            Self::Sidetrack => "Sidetrack",
             Self::Updated => "Updated",
         }
     }
@@ -139,6 +143,7 @@ impl WorkColumn {
             Self::LastCommitAge => 10,
             Self::Conflicts => 5,
             Self::Progress => 8,
+            Self::Sidetrack => 14,
             Self::Updated => 8,
         }
     }
@@ -190,6 +195,8 @@ pub struct WorkRowView {
     pub conflicts: u32,
     /// Strictly countable `done/total` or empty string (never guessed).
     pub progress_text: String,
+    /// Optional live sidetrack status or wadachi health summary (`""` when off).
+    pub sidetrack_text: String,
     pub updated_age_ms: i64,
 }
 
@@ -242,6 +249,7 @@ impl WorkRowView {
                 }
             }
             WorkColumn::Progress => self.progress_text.clone(),
+            WorkColumn::Sidetrack => self.sidetrack_text.clone(),
             WorkColumn::Updated => format_data_age(self.updated_age_ms.max(0)),
         }
     }
@@ -408,6 +416,7 @@ fn compare_rows(a: &WorkRowView, b: &WorkRowView, col: WorkColumn) -> std::cmp::
             .cmp(&b.last_commit_age_ms.unwrap_or(i64::MAX)),
         WorkColumn::Conflicts => a.conflicts.cmp(&b.conflicts),
         WorkColumn::Progress => a.progress_text.cmp(&b.progress_text),
+        WorkColumn::Sidetrack => a.sidetrack_text.cmp(&b.sidetrack_text),
         WorkColumn::Updated => a.updated_age_ms.cmp(&b.updated_age_ms),
     }
 }
@@ -583,6 +592,9 @@ pub fn render_work_table(
                         WorkColumn::LinesAdded if row.lines_added > 0 => theme.ok(),
                         WorkColumn::LinesRemoved if row.lines_removed > 0 => theme.warn(),
                         WorkColumn::Machine if row.machine_stale => theme.warn(),
+                        WorkColumn::Sidetrack if row.sidetrack_text.starts_with("sidetrack") => {
+                            theme.warn()
+                        }
                         _ => row_fg,
                     };
                     buf.set_string(x, y, &cell_text, Style::default().fg(cell_fg).bg(row_bg));
@@ -850,6 +862,7 @@ mod tests {
                 } else {
                     String::new()
                 },
+                sidetrack_text: String::new(),
                 updated_age_ms: (i as i64) * 1_000,
             });
         }

@@ -1,6 +1,8 @@
-//! `tuifana-agent` — Unix socket server, thin CLI client, and MCP stdio bridge.
-//!
-//! Full socket/MCP implementation lands in M5; M0 establishes the typed JSON-RPC wire contract.
+//! `tuifana-agent` — Unix socket server, thin CLI client, MCP stdio bridge,
+//! wadachi annotation adapter, and live sidetrack detector.
+
+pub mod sidetrack;
+pub mod wadachi;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
