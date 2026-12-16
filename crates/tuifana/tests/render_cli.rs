@@ -86,3 +86,69 @@ fn tuifana_render_outputs_exact_dimensions_and_honors_no_color() {
     assert!(!demo_txt.contains("TUIFANA / TUIFANA"));
     assert!(!demo_txt.contains("hjkl focus"));
 }
+
+#[test]
+fn tuifana_render_loads_dashboard_and_recorded_frames_as_svg_and_text() {
+    let bin = env!("CARGO_BIN_EXE_tuifana");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(std::path::Path::parent)
+        .unwrap();
+    let dash = root.join("examples/panel-atlas.json");
+    let frames = root.join("compare/fixtures/panel-atlas.frames.json");
+
+    // Panel 1: dual-axis timeseries rendered from recorded Grafana /api/ds/query frames
+    let txt_out = Command::new(bin)
+        .args([
+            "render",
+            "--dashboard",
+            dash.to_str().unwrap(),
+            "--frames",
+            frames.to_str().unwrap(),
+            "--panel",
+            "1",
+            "--width",
+            "80",
+            "--height",
+            "18",
+            "--format",
+            "text",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        txt_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&txt_out.stderr)
+    );
+    let txt = String::from_utf8(txt_out.stdout).unwrap();
+    assert!(txt.contains("Checkout p99 Latency vs Total Throughput"));
+    assert!(txt.contains("Total RPS"));
+    assert!(!txt.contains("No data"));
+
+    // Same panel in exact unretouched SVG format
+    let svg_out = Command::new(bin)
+        .args([
+            "render",
+            "--dashboard",
+            dash.to_str().unwrap(),
+            "--frames",
+            frames.to_str().unwrap(),
+            "--panel",
+            "1",
+            "--width",
+            "80",
+            "--height",
+            "18",
+            "--format",
+            "svg",
+        ])
+        .output()
+        .unwrap();
+    assert!(svg_out.status.success());
+    let svg = String::from_utf8(svg_out.stdout).unwrap();
+    assert!(svg.starts_with("<svg "));
+    assert!(svg.contains("#0D1424"));
+    assert!(svg.contains("#4DE1C1"));
+    assert!(svg.ends_with("</svg>\n"));
+}

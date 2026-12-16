@@ -2,15 +2,18 @@
 
 use clap::{Parser, Subcommand, ValueEnum};
 use ratatui::layout::Size;
+use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use tuifana_model::{TimeRange, parse_dashboard_json};
+use tuifana_frame::{encode_grafana_ds_query_response, parse_recorded_frames_json};
+use tuifana_model::{PanelType, TimeRange, parse_dashboard_json};
 use tuifana_render::{
     ColorMode, DashboardRenderInput, PanelRenderInput, RenderContext, StreamMode, Theme, ThemeName,
     buffer_to_ansi, buffer_to_plain_text, buffer_to_svg, layout_dashboard_grid, render_dashboard,
     render_panel,
 };
 use tuifana_source::demo::{DEMO_NOW_MS, demo_dashboard, demo_time_range, query_demo_panel};
+use tuifana_source::story::{DEFAULT_STORY_SEED, ShopStory};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -30,9 +33,18 @@ enum Commands {
         /// Dashboard JSON path or "demo" for the built-in deterministic dashboard.
         #[arg(long, default_value = "demo")]
         dashboard: String,
+        /// Optional recorded query-response JSON file (Grafana /api/ds/query or multi-panel bundle).
+        #[arg(long)]
+        frames: Option<PathBuf>,
         /// Panel id (e.g. 1, d1:p1) or substring of panel title. Defaults to first panel.
         #[arg(long)]
         panel: Option<String>,
+        /// Optional explicit start timestamp (epoch ms) overriding the dashboard/recorded time range.
+        #[arg(long)]
+        from_ms: Option<i64>,
+        /// Optional explicit end timestamp (epoch ms) overriding the dashboard/recorded time range.
+        #[arg(long)]
+        to_ms: Option<i64>,
         /// Output width in terminal columns.
         #[arg(long, default_value_t = 80)]
         width: u16,
@@ -42,7 +54,7 @@ enum Commands {
         /// Theme name: kaamos, paper, or mono.
         #[arg(long, default_value = "kaamos")]
         theme: String,
-        /// Output format: ansi or text.
+        /// Output format: ansi, text, or svg.
         #[arg(long, value_enum, default_value_t = RenderFormat::Ansi)]
         format: RenderFormat,
         /// Color capability override: auto, truecolor, 256, 16, or none.
@@ -63,12 +75,24 @@ enum Commands {
         /// Theme name: kaamos, paper, or mono.
         #[arg(long, default_value = "kaamos")]
         theme: String,
-        /// Output format: ansi or text.
+        /// Output format: ansi, text, or svg.
         #[arg(long, value_enum, default_value_t = RenderFormat::Ansi)]
         format: RenderFormat,
         /// Color capability override: auto, truecolor, 256, 16, or none.
         #[arg(long, default_value = "auto")]
         color_mode: String,
+    },
+    /// Export deterministic story frames in Grafana /api/ds/query wire format for side-by-side comparison.
+    ExportFrames {
+        /// Dashboard JSON path whose story:* targets will be recorded.
+        #[arg(long)]
+        dashboard: PathBuf,
+        /// Output path for the recorded frames JSON bundle.
+        #[arg(long)]
+        out: PathBuf,
+        /// Deterministic PRNG seed for the NordShop telemetry story.
+        #[arg(long, default_value_t = DEFAULT_STORY_SEED)]
+        seed: u64,
     },
 }
 
@@ -97,23 +121,29 @@ fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
         Commands::Render {
             dashboard,
+            frames,
             panel,
+            from_ms,
+            to_ms,
             width,
             height,
             theme,
             format,
             color_mode,
             focused,
-        } => cmd_render(
-            &dashboard,
-            panel.as_deref(),
+        } => cmd_render(RenderCmdArgs {
+            dashboard: &dashboard,
+            frames_path: frames.as_deref(),
+            panel_selector: panel.as_deref(),
+            from_ms,
+            to_ms,
             width,
             height,
-            &theme,
+            theme: &theme,
             format,
-            &color_mode,
+            color_mode: &color_mode,
             focused,
-        ),
+        }),
         Commands::Demo {
             width,
             height,
@@ -121,7 +151,26 @@ fn run(cli: Cli) -> Result<(), String> {
             format,
             color_mode,
         } => cmd_demo(width, height, &theme, format, &color_mode),
+        Commands::ExportFrames {
+            dashboard,
+            out,
+            seed,
+        } => cmd_export_frames(&dashboard, &out, seed),
     }
+}
+
+struct RenderCmdArgs<'a> {
+    dashboard: &'a str,
+    frames_path: Option<&'a std::path::Path>,
+    panel_selector: Option<&'a str>,
+    from_ms: Option<i64>,
+    to_ms: Option<i64>,
+    width: u16,
+    height: u16,
+    theme: &'a str,
+    format: RenderFormat,
+    color_mode: &'a str,
+    focused: bool,
 }
 
 fn cmd_demo(
@@ -190,26 +239,68 @@ fn cmd_demo(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn cmd_render(
-    dashboard_arg: &str,
-    panel_selector: Option<&str>,
-    width: u16,
-    height: u16,
-    theme_arg: &str,
-    format: RenderFormat,
-    color_mode_arg: &str,
-    focused: bool,
+fn cmd_export_frames(
+    dashboard_path: &std::path::Path,
+    out_path: &std::path::Path,
+    seed: u64,
 ) -> Result<(), String> {
-    let theme_name = ThemeName::parse(theme_arg)
-        .ok_or_else(|| format!("unknown theme '{theme_arg}' (expected kaamos, paper, or mono)"))?;
-    let color_mode = resolve_color_mode(color_mode_arg, theme_name)?;
+    let raw = std::fs::read_to_string(dashboard_path)
+        .map_err(|e| format!("failed to read '{}': {e}", dashboard_path.display()))?;
+    let dash = parse_dashboard_json(&raw)
+        .map_err(|e| format!("failed to parse '{}': {e}", dashboard_path.display()))?;
+    let range = demo_time_range();
+    let story = ShopStory::new(seed, range);
+
+    let mut panels_map = serde_json::Map::new();
+    for panel in &dash.panels {
+        if panel.panel_type == PanelType::Row || panel.panel_type == PanelType::Text {
+            continue;
+        }
+        let frames = story.query_panel(panel);
+        panels_map.insert(
+            panel.id.to_string(),
+            encode_grafana_ds_query_response(&frames),
+        );
+    }
+
+    let bundle = json!({
+        "dashboardUid": dash.uid,
+        "seed": seed,
+        "timeRange": {
+            "fromMs": range.from_ms,
+            "toMs": range.to_ms
+        },
+        "annotations": story.annotations(),
+        "panels": panels_map
+    });
+
+    if let Some(parent) = out_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("failed to create '{}': {e}", parent.display()))?;
+    }
+    let text = serde_json::to_string_pretty(&bundle)
+        .map_err(|e| format!("failed to serialize bundle: {e}"))?;
+    std::fs::write(out_path, format!("{text}\n"))
+        .map_err(|e| format!("failed to write '{}': {e}", out_path.display()))?;
+    Ok(())
+}
+
+fn cmd_render(args: RenderCmdArgs<'_>) -> Result<(), String> {
+    let theme_name = ThemeName::parse(args.theme).ok_or_else(|| {
+        format!(
+            "unknown theme '{}' (expected kaamos, paper, or mono)",
+            args.theme
+        )
+    })?;
+    let color_mode = resolve_color_mode(args.color_mode, theme_name)?;
     let theme = Theme::from_name(theme_name, color_mode);
 
-    let (dash, range, is_demo) = if dashboard_arg == "demo" {
+    let (mut dash, mut range, is_demo) = if args.dashboard == "demo" {
         (demo_dashboard(), demo_time_range(), true)
     } else {
-        let path = PathBuf::from(dashboard_arg);
+        let path = PathBuf::from(args.dashboard);
         let raw = std::fs::read_to_string(&path)
             .map_err(|e| format!("failed to read '{}': {e}", path.display()))?;
         let d = parse_dashboard_json(&raw)
@@ -218,36 +309,58 @@ fn cmd_render(
         (d, r, false)
     };
 
-    let selected_panel = select_panel(&dash, panel_selector)
-        .ok_or_else(|| "no matching panel found in dashboard".to_owned())?;
+    let selected_panel = select_panel(&dash, args.panel_selector)
+        .ok_or_else(|| "no matching panel found in dashboard".to_owned())?
+        .clone();
 
-    let frames = if is_demo {
-        query_demo_panel(selected_panel, range)
+    let (frames, has_recorded_data, ref_now_ms) = if let Some(fpath) = args.frames_path {
+        let raw = std::fs::read_to_string(fpath)
+            .map_err(|e| format!("failed to read frames '{}': {e}", fpath.display()))?;
+        let rec = parse_recorded_frames_json(&raw)
+            .map_err(|e| format!("failed to parse frames '{}': {e}", fpath.display()))?;
+        if let Some(tr) = rec.time_range {
+            range = tr;
+        }
+        if !rec.annotations.is_empty() {
+            dash.annotations = rec.annotations.clone();
+        }
+        let panel_frames = rec.frames_for_panel(selected_panel.id);
+        (panel_frames, true, range.to_ms)
+    } else if is_demo {
+        (query_demo_panel(&selected_panel, range), true, DEMO_NOW_MS)
     } else {
-        Vec::new()
+        (Vec::new(), false, DEMO_NOW_MS)
     };
+
+    if let (Some(f), Some(t)) = (args.from_ms, args.to_ms) {
+        range = TimeRange::new(f, t);
+    }
 
     let ctx = RenderContext {
         panel_id: None,
         time_range: Some(range),
-        now_ms: Some(DEMO_NOW_MS),
-        data_updated_ms: if is_demo { Some(DEMO_NOW_MS) } else { None },
+        now_ms: Some(ref_now_ms),
+        data_updated_ms: if has_recorded_data {
+            Some(ref_now_ms)
+        } else {
+            None
+        },
         stream_mode: StreamMode::Static,
-        focused,
+        focused: args.focused,
         annotations: &dash.annotations,
         ..RenderContext::default()
     };
 
     let input = PanelRenderInput {
-        panel: selected_panel,
+        panel: &selected_panel,
         frames: &frames,
         theme: &theme,
-        size: Size::new(width.max(1), height.max(1)),
+        size: Size::new(args.width.max(1), args.height.max(1)),
         context: ctx,
     };
 
     let output = render_panel(&input);
-    match format {
+    match args.format {
         RenderFormat::Ansi => print!("{}", output.to_ansi(color_mode)),
         RenderFormat::Text => print!("{}", output.to_plain_text()),
         RenderFormat::Svg => print!("{}", output.to_svg(&theme)),
@@ -313,6 +426,3 @@ fn detect_terminal_color_mode() -> ColorMode {
     }
     ColorMode::TrueColor
 }
-
-#[allow(dead_code)]
-fn _keep_time_range_used(_r: TimeRange) {}

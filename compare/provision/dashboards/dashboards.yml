@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: TUIFANA Comparison
+    orgId: 1
+    folder: TUIFANA
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /var/lib/grafana/dashboards
