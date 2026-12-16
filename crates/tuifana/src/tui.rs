@@ -102,43 +102,57 @@ pub fn run_tui(
             continue;
         }
 
-        let ev = event::read().map_err(|e| format!("terminal event read failed: {e}"))?;
-        let now_ms = start.elapsed().as_millis() as u64;
         let mut quit = false;
         let mut cycle_theme = false;
 
-        match ev {
-            Event::Resize(_, _) => {
-                dirty = true;
+        // Drain already-queued events (bounded) so rapid clicks/wheel events coalesce
+        // without rendering stale intermediate frames between paired down/up sequences.
+        for batch_idx in 0..32usize {
+            if batch_idx > 0
+                && !event::poll(Duration::ZERO)
+                    .map_err(|e| format!("terminal event poll failed: {e}"))?
+            {
+                break;
             }
-            Event::Key(ke) => {
-                if matches!(ke.kind, KeyEventKind::Press | KeyEventKind::Repeat)
-                    && let Some(ik) = translate_key(ke)
-                {
-                    let cmds = session.handle_key(ik);
-                    if !cmds.is_empty() {
-                        dirty = true;
-                    }
-                    for c in cmds {
-                        if matches!(c, Command::Quit) {
-                            quit = true;
-                        } else if matches!(c, Command::ThemeCycle) {
-                            cycle_theme = true;
+            let ev = event::read().map_err(|e| format!("terminal event read failed: {e}"))?;
+            let now_ms = start.elapsed().as_millis() as u64;
+
+            match ev {
+                Event::Resize(_, _) => {
+                    dirty = true;
+                }
+                Event::Key(ke) => {
+                    if matches!(ke.kind, KeyEventKind::Press | KeyEventKind::Repeat)
+                        && let Some(ik) = translate_key(ke)
+                    {
+                        let cmds = session.handle_key(ik);
+                        if !cmds.is_empty() {
+                            dirty = true;
+                        }
+                        for c in cmds {
+                            if matches!(c, Command::Quit) {
+                                quit = true;
+                            } else if matches!(c, Command::ThemeCycle) {
+                                cycle_theme = true;
+                            }
                         }
                     }
                 }
-            }
-            Event::Mouse(me) => {
-                if let Some(im) = translate_mouse(me) {
-                    let is_drag_event =
-                        matches!(im.kind, InputMouseKind::DragLeft | InputMouseKind::UpLeft);
-                    let cmds = session.handle_mouse(im, now_ms);
-                    if !cmds.is_empty() || is_drag_event {
-                        dirty = true;
+                Event::Mouse(me) => {
+                    if let Some(im) = translate_mouse(me) {
+                        let was_dragging = session.is_dragging();
+                        let cmds = session.handle_mouse(im, now_ms);
+                        let now_dragging = session.is_dragging();
+                        if !cmds.is_empty() || was_dragging || now_dragging {
+                            dirty = true;
+                        }
                     }
                 }
+                _ => {}
             }
-            _ => {}
+            if quit {
+                break;
+            }
         }
 
         if cycle_theme {

@@ -173,6 +173,12 @@ impl SessionState {
         parts.join("  ")
     }
 
+    /// Returns `true` when an interactive mouse drag gesture is currently active.
+    #[must_use]
+    pub fn is_dragging(&self) -> bool {
+        self.drag_state.is_some()
+    }
+
     /// Render the current session purely into a `ratatui::Buffer` and update cached hit geometry.
     pub fn render(&mut self, size: Size, theme: &Theme) -> Buffer {
         let zoom = match self.zoom_level {
