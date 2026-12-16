@@ -1,0 +1,50 @@
+@font-face{font-family:"Familjen Grotesk";src:url(familjen-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--night:#070b14;--ice:#0d1424;--ridge:#1c2740;--fog:#8793ae;--snow:#dce6f5;--ember:#ff8a5b;--teal:#4de1c1;--ok:#4ade9c;--warn:#ffc857;--crit:#ff5470;--term:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;--pad:clamp(1rem,4vw,3.5rem)}
+[data-theme=paper]{--night:#e8ecf4;--ice:#f8fafd;--ridge:#cbd4e4;--fog:#556179;--snow:#162033;--ember:#b8410f;--teal:#0f766e}
+[data-theme=mono]{--night:#000;--ice:#000;--ridge:#555;--fog:#b4b4b4;--snow:#fff;--ember:#fff;--teal:#fff}
+*{box-sizing:border-box}
+html{background:var(--night);color:var(--snow);font:400 1.125rem/1.55 "Familjen Grotesk",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{margin:0}
+a{color:inherit;text-decoration-color:var(--ember);text-decoration-thickness:2px;text-underline-offset:.2em}
+a:hover{color:var(--ember)}
+:focus-visible{outline:3px solid var(--ember);outline-offset:3px}
+p{margin:0;max-width:64ch}
+h1,h2,h3{margin:0;font-weight:600;text-wrap:balance}
+h1{font-size:clamp(2.2rem,5.4vw,4rem);line-height:1.03;letter-spacing:-.035em;max-width:18ch}
+h2{font-size:1.5rem;line-height:1.2;letter-spacing:-.015em}
+h3{font-size:1.15rem;line-height:1.3}
+code,pre{font-family:var(--term)}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem 1.5rem;padding:1.25rem var(--pad);border-bottom:1px solid var(--ridge)}
+.brand{color:var(--ember);font-weight:700;letter-spacing:.02em;text-decoration:none}
+.nav{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;align-items:center}
+.nav a{text-decoration:none;color:var(--fog);font-size:1rem}
+.nav a:hover,.nav a[aria-current=page]{color:var(--snow);text-decoration:underline;text-decoration-color:var(--ember);text-decoration-thickness:2px;text-underline-offset:.25em}
+.intro{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.5rem 3.5rem;align-items:end;padding:clamp(1.5rem,4vw,3.5rem) var(--pad) 2rem}
+.intro p{font-size:1.15rem;color:var(--fog)}
+.sec{padding:clamp(2.5rem,6vw,4.5rem) var(--pad) 0}
+.sec-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:1.25rem 3.5rem}
+.card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr));gap:1.5rem;margin-top:1.5rem}
+.card{background:var(--ice);border-left:4px solid var(--ridge);padding:1rem 1.1rem;display:grid;gap:.75rem}
+.card:hover{border-left-color:var(--ember)}
+.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+.card-meta{color:var(--fog);font-size:.9rem}
+.card img{width:100%;height:auto;display:block;border:1px solid var(--ridge)}
+.cmp-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem;margin-top:.75rem}
+.cmp-slot{display:grid;gap:.4rem;align-content:start}
+.cmp-label{font-size:.85rem;color:var(--fog);font-family:var(--term)}
+.cmp-pending{background:var(--night);border:1px dashed var(--ridge);padding:2rem 1.25rem;color:var(--fog);font-size:.95rem;min-height:11rem;display:grid;place-items:center;text-align:center}
+.tbl-wrap{overflow-x:auto;margin-top:1rem}
+table{width:100%;border-collapse:collapse;font-size:.98rem}
+th,td{text-align:left;padding:.55rem .8rem;border-bottom:1px solid var(--ridge);vertical-align:top}
+th{color:var(--fog);font-weight:600}
+td code{font-size:.88rem;color:var(--teal)}
+.codeblock{margin:1rem 0 0;font:500 .88rem/1.6 var(--term);overflow-x:auto;border-left:5px solid var(--ember);background:var(--ice);padding:1rem 1.2rem;color:var(--snow)}
+.badge{display:inline-block;font-family:var(--term);font-size:.78rem;padding:.1rem .45rem;border:1px solid var(--ridge);color:var(--fog)}
+.badge.ok{color:var(--ok);border-color:var(--ok)}
+.badge.next{color:var(--warn);border-color:var(--warn)}
+dl{margin:0;display:grid;gap:1.25rem}
+dt{font-weight:600;font-size:1.15rem}
+dd{margin:.2rem 0 0;max-width:62ch;color:var(--fog)}
+footer{margin-top:clamp(4rem,8vw,6.5rem);padding:2rem var(--pad) 3rem;border-top:1px solid var(--ridge);display:grid;gap:.6rem;color:var(--fog)}
+footer strong{color:var(--snow);font-weight:600}
+@media(max-width:860px){.intro,.sec-grid,.cmp-row{grid-template-columns:minmax(0,1fr)}.intro{align-items:start}}

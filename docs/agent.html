@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="kaamos">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent API — TUIFANA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath fill='%230d1424' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23ff8a5b' d='M0 0h1v8H0z'/%3E%3Cpath fill='%234de1c1' d='M2 5h1v2H2zM4 3h1v4H4zM6 1h1v6H6z'/%3E%3C/svg%3E">
+<meta name="description" content="Unix socket, MCP stdio tools, universal hooks, attention engine, and classifier design.">
+<link rel="preload" href="assets/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="index.html">TUIFANA</a><nav class="nav" aria-label="Primary"><a href="index.html">Overview</a><a href="gallery.html">Gallery</a><a href="keys.html">Keys &amp; Mouse</a><a href="agent.html" aria-current="page">Agent API</a><a href="compare.html">Compare</a><a href="https://github.com/taituo/tuifana">GitHub</a></nav></header>
+<main>
+<div class="intro">
+<h1>Agent API, Hooks &amp; Classifier</h1>
+<p>Humans and coding agents share one small ID space (<code>d1</code>, <code>d1:p4</code>, <code>l2</code>) and one command surface over a <code>0600</code> Unix socket and stdio MCP server. Scheduled for M2.5 and the Attention milestone.</p>
+</div>
+
+<section class="sec sec-grid">
+<div><h2>MCP &amp; Socket surface <span class="badge next">M2.5</span></h2><p class="card-meta">Newline-delimited JSON at <code>$XDG_RUNTIME_DIR/tuifana/&lt;session&gt;.sock</code> (mode <code>0600</code>) and <code>tuifana mcp</code> over stdio.</p></div>
+<div class="tbl-wrap"><table>
+<thead><tr><th>Method / Tool</th><th>Surface</th><th>Behaviour</th></tr></thead>
+<tbody>
+<tr><td><code>panel_find</code> / <code>panel_list</code></td><td>Read</td><td>Search panels across loaded dashboards by title, query, tags, or unit.</td></tr>
+<tr><td><code>panel_read</code></td><td>Read</td><td>Return <code>summary</code> (last/min/max/mean/trend/gaps/threshold), <code>json</code>, <code>text</code>, or <code>csv</code>.</td></tr>
+<tr><td><code>panel_show</code> / <code>panel_pin</code> / <code>panel_dismiss</code></td><td>Act</td><td>Bring a panel into view, pin it against rotation, or dismiss it for the current topic.</td></tr>
+<tr><td><code>view_combine</code></td><td>Act</td><td>Build cherry-picked views mixing panels from several dashboards by id.</td></tr>
+<tr><td><code>time_set</code> / <code>wait_for</code></td><td>Act / Read</td><td>Set time range or block until a condition such as <code>last(cpu) &gt; 90 for 2m</code> holds.</td></tr>
+<tr><td><code>panel_before_after</code></td><td>Read</td><td>Compare equal windows before and after a deploy/mark with sample counts and noise level (always states <em>after</em>, never <em>because of</em>).</td></tr>
+<tr><td><code>classify</code></td><td>Read</td><td>Rank candidate panels for a redacted context event with score in <code>0..=1</code> and plain reason, or <code>abstain</code>.</td></tr>
+<tr><td><code>tuifana pop d1:p4</code></td><td>CLI</td><td>Open one panel alone in a new herdr or tmux pane linked to session time.</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="sec sec-grid">
+<div><h2>Any agent: universal event schema &amp; hooks</h2><p class="card-meta">Every adapter maps into one small versioned JSON schema carrying <code>agent</code> and <code>session_id</code> so multiple concurrent agents can be tracked.</p></div>
+<div>
+<dl>
+<div><dt>Direct ingestion (any tool, script, git hook, or CI job)</dt><dd>Send the documented schema via <code>tuifana event</code> (flags or JSON on stdin) or directly to the socket. Any MCP-capable agent can call MCP tools with zero hooks.</dd></div>
+<div><dt>Hook adapters (<code>tuifana hook</code> — always exits 0, &lt; 50 ms)</dt><dd>Built in order against each tool's official docs with recorded fixtures and shipped (never auto-installed) configs: (1) Claude Code, Codex (with explicit user trust-review notice), and Antigravity CLI (required; gaps filled via the herdr status watcher); (2) Kiro CLI V3 &amp; IDE via standalone <code>.kiro/hooks/*.json</code> (V3 only); (3) OpenCode small plugin.</dd></div>
+<div><dt>Optional herdr watcher</dt><dd>Reads only agent status and working directory for agents without hooks; pane text is never read unless the user explicitly enables it.</dd></div>
+</dl>
+<pre class="codeblock"><code>{
+  "schema_version": 1,
+  "agent": "codex",
+  "session_id": "sess-42",
+  "kind": "deploy",
+  "service": "checkout",
+  "exit_code": 1,
+  "files": ["services/checkout/cart_lock.sql"],
+  "summary": "deploy checkout v4.18.0 failed health check"
+}</code></pre>
+</div>
+</section>
+
+<section class="sec sec-grid">
+<div><h2>Any model: <code>tuifana-classify</code></h2><p class="card-meta">One <code>Classifier</code> trait with five providers and <code>tuifana classify eval</code>.</p></div>
+<dl>
+<div><dt>Rules + local BM25 (default)</dt><dd>TOML rules plus local BM25 over titles, descriptions, queries, labels, and units. Zero network, zero model download, immediate answer on every hook.</dd></div>
+<div><dt>Tiny local feedback model &amp; local ONNX embeddings</dt><dd>Learns strictly from local kept/pinned/dismissed feedback, or uses a user-supplied/explicitly-fetched local ONNX embedding model.</dd></div>
+<div><dt>OpenAI-compatible endpoint &amp; local command provider</dt><dd>Supports Ollama, llama.cpp, vLLM, LM Studio, gateways, or any user-configured CLI command (JSON stdin/stdout, config-only — never configurable over socket, MCP, or dashboard).</dd></div>
+<div><dt>Strict safety boundaries</dt><dd>Read-only toward Grafana; secrets redacted before storage; non-loopback endpoints off until explicitly enabled per address and receive only redacted events + panel titles (never metric values, file contents, or prompts); API keys from env/command only; dashboard text always marked as untrusted data, never instructions.</dd></div>
+</dl>
+</section>
+</main>
+<footer>
+<p><strong>The code is written by Gemini 4 Neon</strong>, Google's model, running in the Antigravity CLI. Directed by <a href="https://github.com/taituo">taituo</a>.</p>
+<p>TUIFANA is an independent project, not affiliated with or endorsed by Grafana Labs. MIT or Apache 2.0, your choice.</p>
+</footer>
+</body>
+</html>

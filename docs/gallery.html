@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="kaamos">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gallery — TUIFANA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath fill='%230d1424' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23ff8a5b' d='M0 0h1v8H0z'/%3E%3Cpath fill='%234de1c1' d='M2 5h1v2H2zM4 3h1v4H4zM6 1h1v6H6z'/%3E%3C/svg%3E">
+<meta name="description" content="All 14 core Grafana panel types rendered purely by TUIFANA.">
+<link rel="preload" href="assets/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="index.html">TUIFANA</a><nav class="nav" aria-label="Primary"><a href="index.html">Overview</a><a href="gallery.html" aria-current="page">Gallery</a><a href="keys.html">Keys &amp; Mouse</a><a href="agent.html">Agent API</a><a href="compare.html">Compare</a><a href="https://github.com/taituo/tuifana">GitHub</a></nav></header>
+<main>
+<div class="intro">
+<h1>Panel Gallery</h1>
+<p>Every M1 panel type rendered directly from <code>examples/panel-atlas.json</code> and recorded NordShop query responses via <code>tuifana render --format svg</code> with zero post-processing.</p>
+</div>
+<section class="sec">
+<div class="card-grid">
+<article class="card">
+<div class="card-head"><h3>Time Series, Dual Axes &amp; Stacking ($env)</h3><span class="badge ok">row</span></div>
+<p class="card-meta">Grafana panel type &#x27;row&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-100-row.svg" alt="Time Series, Dual Axes &amp; Stacking ($env) rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Checkout p99 Latency vs Total Throughput</h3><span class="badge ok">timeseries</span></div>
+<p class="card-meta">Dual Y-axis timeseries with byName override placing throughput on the right axis and dashed SLO thresholds.</p>
+<img src="assets/gallery/panel-1-timeseries.svg" alt="Checkout p99 Latency vs Total Throughput rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Traffic Mix by Service (100% Stacked)</h3><span class="badge ok">timeseries</span></div>
+<p class="card-meta">Grafana panel type &#x27;timeseries&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-2-timeseries.svg" alt="Traffic Mix by Service (100% Stacked) rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Single-Stat, Gauges, Bars &amp; Timelines</h3><span class="badge ok">row</span></div>
+<p class="card-meta">Grafana panel type &#x27;row&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-101-row.svg" alt="Single-Stat, Gauges, Bars &amp; Timelines rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Service SLO Availability</h3><span class="badge ok">stat</span></div>
+<p class="card-meta">Grafana panel type &#x27;stat&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-3-stat.svg" alt="Service SLO Availability rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Core Cluster Pressure</h3><span class="badge ok">gauge</span></div>
+<p class="card-meta">Grafana panel type &#x27;gauge&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-4-gauge.svg" alt="Core Cluster Pressure rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Worker &amp; DB Pool Saturation (LCD)</h3><span class="badge ok">bargauge</span></div>
+<p class="card-meta">Grafana panel type &#x27;bargauge&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-5-bargauge.svg" alt="Worker &amp; DB Pool Saturation (LCD) rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Service Lifecycle States (Mappings)</h3><span class="badge ok">state-timeline</span></div>
+<p class="card-meta">Grafana panel type &#x27;state-timeline&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-6-state-timeline.svg" alt="Service Lifecycle States (Mappings) rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Probes, Tables &amp; Categorical Comparisons</h3><span class="badge ok">row</span></div>
+<p class="card-meta">Grafana panel type &#x27;row&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-102-row.svg" alt="Probes, Tables &amp; Categorical Comparisons rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Regional Synthetic Probes</h3><span class="badge ok">status-history</span></div>
+<p class="card-meta">Grafana panel type &#x27;status-history&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-7-status-history.svg" alt="Regional Synthetic Probes rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Service SLO Breakdown (All Cell Modes + Transforms)</h3><span class="badge ok">table</span></div>
+<p class="card-meta">Grafana panel type &#x27;table&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-8-table.svg" alt="Service SLO Breakdown (All Cell Modes + Transforms) rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Regional Traffic Distribution (Donut)</h3><span class="badge ok">piechart</span></div>
+<p class="card-meta">Grafana panel type &#x27;piechart&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-9-piechart.svg" alt="Regional Traffic Distribution (Donut) rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>HTTP Status Mix by Service (Stacked)</h3><span class="badge ok">barchart</span></div>
+<p class="card-meta">Grafana panel type &#x27;barchart&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-10-barchart.svg" alt="HTTP Status Mix by Service (Stacked) rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Distributions, Runbooks, Geo &amp; Repeats (Saved Collapsed)</h3><span class="badge ok">row</span></div>
+<p class="card-meta">Grafana panel type &#x27;row&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-103-row.svg" alt="Distributions, Runbooks, Geo &amp; Repeats (Saved Collapsed) rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Atlas Runbook (Markdown)</h3><span class="badge ok">text</span></div>
+<p class="card-meta">Grafana panel type &#x27;text&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-11-text.svg" alt="Atlas Runbook (Markdown) rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Checkout Latency Distribution</h3><span class="badge ok">heatmap</span></div>
+<p class="card-meta">Grafana panel type &#x27;heatmap&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-12-heatmap.svg" alt="Checkout Latency Distribution rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Checkout Payload Histogram</h3><span class="badge ok">histogram</span></div>
+<p class="card-meta">Grafana panel type &#x27;histogram&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-13-histogram.svg" alt="Checkout Payload Histogram rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Global Edge POP Latency</h3><span class="badge ok">geomap</span></div>
+<p class="card-meta">Grafana panel type &#x27;geomap&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-14-geomap.svg" alt="Global Edge POP Latency rendered by TUIFANA as SVG" loading="lazy">
+</article><article class="card">
+<div class="card-head"><h3>Regional Latency ($region)</h3><span class="badge ok">timeseries</span></div>
+<p class="card-meta">Grafana panel type &#x27;timeseries&#x27; rendered purely into terminal cells.</p>
+<img src="assets/gallery/panel-15-timeseries.svg" alt="Regional Latency ($region) rendered by TUIFANA as SVG" loading="lazy">
+</article>
+</div>
+</section>
+</main>
+<footer>
+<p><strong>The code is written by Gemini 4 Neon</strong>, Google's model, running in the Antigravity CLI. Directed by <a href="https://github.com/taituo">taituo</a>.</p>
+<p>TUIFANA is an independent project, not affiliated with or endorsed by Grafana Labs. MIT or Apache 2.0, your choice.</p>
+</footer>
+</body>
+</html>

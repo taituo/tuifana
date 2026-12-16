@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="kaamos">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keys &amp; Mouse — TUIFANA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath fill='%230d1424' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23ff8a5b' d='M0 0h1v8H0z'/%3E%3Cpath fill='%234de1c1' d='M2 5h1v2H2zM4 3h1v4H4zM6 1h1v6H6z'/%3E%3C/svg%3E">
+<meta name="description" content="Mouse gestures, keyboard bindings, and named commands in TUIFANA.">
+<link rel="preload" href="assets/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="index.html">TUIFANA</a><nav class="nav" aria-label="Primary"><a href="index.html">Overview</a><a href="gallery.html">Gallery</a><a href="keys.html" aria-current="page">Keys &amp; Mouse</a><a href="agent.html">Agent API</a><a href="compare.html">Compare</a><a href="https://github.com/taituo/tuifana">GitHub</a></nav></header>
+<main>
+<div class="intro">
+<h1>Keys, Mouse &amp; Commands</h1>
+<p>Every mouse gesture has a paired keyboard binding and a named socket command. No UI-only actions. Interactive TUI controls land in M2; CLI flags below work today.</p>
+</div>
+
+<section class="sec sec-grid">
+<div><h2>Working CLI commands</h2><p class="card-meta">Available right now in M1 + Steps C–D.</p></div>
+<div class="tbl-wrap"><table>
+<thead><tr><th>Command</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>tuifana demo --width 130</code></td><td>Render the built-in 14-panel showcase dashboard in ANSI, text, or SVG.</td></tr>
+<tr><td><code>tuifana render --dashboard FILE --frames FILE --panel ID --format svg</code></td><td>Render one panel from a Grafana dashboard JSON and recorded query responses.</td></tr>
+<tr><td><code>tuifana export-frames --dashboard FILE --out FILE</code></td><td>Export deterministic NordShop story frames in Grafana <code>/api/ds/query</code> format.</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="sec sec-grid">
+<div><h2>Mouse &amp; keyboard map <span class="badge next">M2</span></h2><p class="card-meta">Contract from <code>docs/DESIGN.md</code> and <code>docs/PLAN.md</code>. Bottom bar shows only keys active in the current build.</p></div>
+<div class="tbl-wrap"><table>
+<thead><tr><th>Mouse</th><th>Key</th><th>Command</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td>Click panel</td><td><code>h j k l</code> / arrows</td><td><code>panel.focus</code></td><td>Focus panel (ember left rail).</td></tr>
+<tr><td>Click row header</td><td><code>Enter</code> on row</td><td><code>row.toggle</code></td><td>Fold or expand a dashboard row.</td></tr>
+<tr><td>Double-click title</td><td><code>+</code> / <code>-</code></td><td><code>panel.zoom</code></td><td>Toggle full-screen panel (4 space levels: Wall, Grid, Panel, Point).</td></tr>
+<tr><td>Hover plot</td><td><code>.</code></td><td><code>crosshair.move</code></td><td>Shared crosshair &amp; tooltip across all time panels.</td></tr>
+<tr><td>Drag time plot</td><td><code>t</code></td><td><code>time.set</code></td><td>Select an explicit time range.</td></tr>
+<tr><td>Mouse wheel</td><td><code>z</code> / <code>Z</code></td><td><code>time.zoom</code></td><td>Zoom time around the cursor.</td></tr>
+<tr><td>Shift + wheel</td><td><code>[</code> / <code>]</code></td><td><code>time.pan</code></td><td>Pan time window or walk zoom history.</td></tr>
+<tr><td>Double-click plot</td><td><code>Backspace</code></td><td><code>time.zoom</code></td><td>Zoom out time window.</td></tr>
+<tr><td>Ctrl + wheel on Y</td><td><code>0</code></td><td><code>y.scale</code></td><td>Scale Y axis or reset to auto.</td></tr>
+<tr><td>Click legend entry</td><td><code>1..9</code></td><td><code>series.isolate</code></td><td>Isolate one series cleanly.</td></tr>
+<tr><td>Ctrl + click legend</td><td><code>Shift+1..9</code></td><td><code>series.toggle</code></td><td>Toggle visibility of one series.</td></tr>
+<tr><td>Click table header</td><td><code>s</code></td><td><code>table.sort</code></td><td>Sort table by column asc/desc.</td></tr>
+<tr><td>Drag column edge</td><td><code>&lt;</code> / <code>&gt;</code></td><td><code>table.resize</code></td><td>Resize table column width interactively.</td></tr>
+<tr><td>—</td><td><code>Space</code> then <code>c</code></td><td><code>lens.create</code></td><td>Mark panels across dashboards and open a combined lens (M4).</td></tr>
+</tbody></table></div>
+</section>
+</main>
+<footer>
+<p><strong>The code is written by Gemini 4 Neon</strong>, Google's model, running in the Antigravity CLI. Directed by <a href="https://github.com/taituo">taituo</a>.</p>
+<p>TUIFANA is an independent project, not affiliated with or endorsed by Grafana Labs. MIT or Apache 2.0, your choice.</p>
+</footer>
+</body>
+</html>

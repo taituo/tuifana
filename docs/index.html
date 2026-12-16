@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TUIFANA: Grafana dashboards in your terminal</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath fill='%230d1424' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23ff8a5b' d='M0 0h1v8H0z'/%3E%3Cpath fill='%234de1c1' d='M2 5h1v2H2zM4 3h1v4H4zM6 1h1v6H6z'/%3E%3C/svg%3E">
-<meta name="description" content="TUIFANA draws Grafana dashboards as text cells in your terminal. Open source, written in Rust, early and moving fast.">
+<meta name="description" content="TUIFANA draws Grafana dashboards as text cells in your terminal. Open source, written in Rust, with all 14 core panel types working on demo and recorded data.">
 <link rel="preload" href="assets/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:"Familjen Grotesk";src:url(assets/familjen-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:400 700;font-display:swap}
@@ -22,8 +22,11 @@ p{margin:0;max-width:62ch}
 h1,h2{margin:0;font-weight:600;text-wrap:balance}
 h1{font-size:clamp(2.4rem,6.2vw,4.75rem);line-height:1;letter-spacing:-.035em;max-width:15ch}
 h2{font-size:1.6rem;line-height:1.2;letter-spacing:-.015em}
-.top{display:flex;justify-content:space-between;gap:1rem;padding:1.25rem var(--pad)}
-.top b{color:var(--ember);font-weight:700;letter-spacing:.02em}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem 1.5rem;padding:1.25rem var(--pad)}
+.brand{color:var(--ember);font-weight:700;letter-spacing:.02em;text-decoration:none}
+.nav{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;align-items:center}
+.nav a{text-decoration:none;color:var(--fog);font-size:1rem}
+.nav a:hover,.nav a[aria-current=page]{color:var(--snow);text-decoration:underline;text-decoration-color:var(--ember);text-decoration-thickness:2px;text-underline-offset:.25em}
 .intro{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.75rem 4rem;align-items:end;padding:clamp(1.5rem,4vw,3.5rem) var(--pad) 2.5rem}
 .intro p{font-size:1.2rem}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 2.5rem;padding:0 var(--pad) 1rem}
@@ -59,11 +62,11 @@ footer strong{color:var(--snow);font-weight:600}
 </style>
 </head>
 <body>
-<header class="top"><b>TUIFANA</b><a href="https://github.com/taituo/tuifana">Source on GitHub</a></header>
+<header class="top"><a class="brand" href="index.html">TUIFANA</a><nav class="nav" aria-label="Primary"><a href="index.html" aria-current="page">Overview</a><a href="gallery.html">Gallery</a><a href="keys.html">Keys &amp; Mouse</a><a href="agent.html">Agent API</a><a href="compare.html">Compare</a><a href="https://github.com/taituo/tuifana">GitHub</a></nav></header>
 <main>
 <div class="intro">
 <h1>Grafana dashboards, drawn in your terminal</h1>
-<p>TUIFANA draws Grafana panels as text cells. It is open source, written in Rust, and early: 12 of the 14 core panel types work, on built-in demo data. Connecting to real servers comes later.</p>
+<p>TUIFANA draws Grafana panels as text cells. It is open source, written in Rust, and all 14 core panel types work today on built-in demo data and recorded dashboard frames. Live Prometheus and Grafana servers come next in M3.</p>
 </div>
 <div class="bar">
 <div class="width"><label for="w">Terminal width</label><input id="w" type="range" min="48" max="160" step="8" value="128"><output id="wo" for="w">128 columns</output></div>
@@ -72,34 +75,38 @@ footer strong{color:var(--snow);font-weight:600}
 <label><input type="radio" name="t" value="paper">Paper</label>
 <label><input type="radio" name="t" value="mono">No colour</label></fieldset>
 </div>
-<div class="stage" id="stage" tabindex="0" aria-label="Dashboard preview"><canvas id="c" role="img" aria-label="TUIFANA demo dashboard: request latency chart, service availability, resource gauges, worker pool bars a service health timeline, probe history, a service table, a donut, bars and a heatmap."></canvas></div>
-<p class="note">One frame of the program's real output on made-up demo data. Drag the width and the layout adapts, as it does when you resize a terminal.</p>
+<div class="stage" id="stage" tabindex="0" aria-label="Dashboard preview"><canvas id="c" role="img" aria-label="TUIFANA demo dashboard showing all 14 core panel types: time series, stat, gauge, bar gauge, state timeline, status history, table, pie/donut, bar chart, text, heatmap, histogram, and world geomap."></canvas></div>
+<p class="note">One frame of the program's real output on deterministic demo data. Drag the width and the layout adapts, as it does when you resize a terminal.</p>
 <details class="text"><summary>Show this frame as text</summary><pre id="txt"></pre></details>
 
 <section class="try"><h2>Try it</h2>
 <pre><code>git clone https://github.com/taituo/tuifana
 cd tuifana
-cargo run -- demo</code></pre></section>
+cargo run -- demo
+cargo run -- render --dashboard examples/panel-atlas.json \
+  --frames compare/fixtures/panel-atlas.frames.json --panel 1 --format svg &gt; panel.svg</code></pre></section>
 
 <section><h2>Rules it draws by</h2>
 <dl>
 <div><dt>A spike never disappears</dt><dd>When a chart gets narrow, each column keeps its lowest and highest value. The 11:37 latency spike is there at every width.</dd></div>
 <div><dt>A gap stays a gap</dt><dd>If a service sent no data, the line stops. It is never joined up to look tidy.</dd></div>
-<div><dt>Nothing is left out quietly</dt><dd>When the legend runs out of room it says how many series are missing, such as +2. A panel type that isn't ready shows its data as a table.</dd></div>
+<div><dt>Nothing is left out quietly</dt><dd>When a legend or table runs out of room it prints +N. A panel type that isn't ready shows its data as a table.</dd></div>
 <div><dt>Colour is never the only signal</dt><dd>Warnings carry a shape and a value as well. Pick No colour above to check.</dd></div>
 </dl></section>
 
 <section><h2>Where it stands</h2>
 <div class="state">
-<div><h3>Works today</h3><ul><li>Time series</li><li>Stat</li><li>Gauge</li><li>Bar gauge</li><li>State timeline</li><li>Status history</li><li>Table</li><li>Pie and donut</li><li>Bar chart</li><li>Heatmap</li><li>Text</li><li>Rows</li><li>Opening dashboard files, without their data yet</li></ul></div>
-<div class="next"><h3>Next, in this order</h3><ul><li>Histogram and map</li><li>Mouse, keyboard and zoom</li><li>Coding agents can find, read and show panels</li><li>Live data from Prometheus, then Grafana</li><li>Combined views across dashboards</li></ul></div>
+<div><h3>Works today</h3><ul><li>All 14 M1 core panel types (time series, row, stat, gauge, bar gauge, state timeline, status history, table, pie &amp; donut, bar chart, text, heatmap, histogram, geomap)</li><li>Opening local dashboard JSON files and rendering recorded query responses via <code>--frames</code></li><li>Exact unretouched cell-buffer SVG export (<code>--format svg</code>)</li><li>Kaamos, Paper, and No-colour themes with <code>NO_COLOR</code> support</li></ul></div>
+<div class="next"><h3>Next, in this order</h3><ul><li>M2: Mouse-first interactive TUI, keyboard bindings, and PTY byte tests</li><li>M2.5: <code>0600</code> Unix socket, <code>tuifana mcp</code>, cherry-picked views, and <code>tuifana pop</code></li><li>Attention engine, universal hooks (Claude Code, Codex, Antigravity CLI, Kiro V3, OpenCode), before-and-after check, and <code>tuifana-classify</code></li><li>M3: Live Prometheus / VictoriaMetrics first, then Grafana HTTP &amp; Live + SQLite WAL</li><li>M4: Combined lenses across dashboards and a Prometheus-compatible query endpoint</li></ul></div>
 </div></section>
 
-<section><h2>Read more</h2>
+<section><h2>Explore</h2>
 <dl>
-<div><dt><a href="https://github.com/taituo/tuifana/blob/main/docs/DESIGN.md">Design</a></dt><dd>How it should look and behave, panel by panel.</dd></div>
-<div><dt><a href="https://github.com/taituo/tuifana/blob/main/docs/PLAN.md">Build plan</a></dt><dd>The architecture and the milestones.</dd></div>
-<div><dt><a href="https://github.com/taituo/tuifana/blob/main/docs/STATUS.md">Status</a></dt><dd>What is finished, with the test results.</dd></div>
+<div><dt><a href="gallery.html">Panel Gallery</a></dt><dd>All 14 core panel types rendered from <code>examples/panel-atlas.json</code> with complex Grafana options.</dd></div>
+<div><dt><a href="compare.html">Side-by-Side Comparison</a></dt><dd>Exact recorded-frame comparison harness against throwaway Grafana without logos or menus.</dd></div>
+<div><dt><a href="keys.html">Keys &amp; Mouse</a></dt><dd>Every mouse action, paired keyboard shortcut, and named socket command.</dd></div>
+<div><dt><a href="agent.html">Agent API &amp; Hooks</a></dt><dd>Socket methods, MCP tools, universal event schema, hooks, classifier service, and before-and-after checks.</dd></div>
+<div><dt><a href="https://github.com/taituo/tuifana/blob/main/docs/DESIGN.md">Design</a> · <a href="https://github.com/taituo/tuifana/blob/main/docs/PLAN.md">Plan</a> · <a href="https://github.com/taituo/tuifana/blob/main/docs/STATUS.md">Status</a></dt><dd>Architecture contract, milestone order, and live verification results.</dd></div>
 </dl></section>
 </main>
 <footer>
@@ -134,7 +141,8 @@ async function draw(){
   g.fillStyle=bg0;g.fillRect(0,0,W*n,H*rows.length);
   let txt='';
   rows.forEach((r,y)=>{let x=0;for(const[str,f,b,fl]of r){let F=d.colors[f]||fg0,B=d.colors[b]||bg0;if(fl&2)[F,B]=[B,F];const L=[...str];
-    g.fillStyle=B;g.fillRect(x*W,y*H,L.length*W,H);g.fillStyle=F;for(const ch of L){glyph(ch,x*W,y*H,W,H,fl&1);x++}txt+=str}txt=txt.trimEnd()+'\n'});
+    g.fillStyle=B;g.fillRect(x*W,y*H,L.length*W,H);g.fillStyle=F;for(const ch of L){glyph(ch,x*W,y*H,W,H,fl&1);x++}txt+=str}txt=txt.trimEnd()+'
+'});
   $('txt').textContent=txt;$('wo').textContent=n+' columns';
 }
 function fit(){if(!touched)w.value=Math.max(48,Math.min(160,Math.round((stage.clientWidth-40)/9.2/8)*8));draw()}

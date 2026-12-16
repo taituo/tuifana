@@ -27,7 +27,11 @@
     14. `geomap` (braille world coastlines from Natural Earth public-domain coordinates, pan/zoom viewport, value-sized/threshold-colored markers, spatial clustering with `◉N` count badges)
   - Pure `buffer_to_svg` and `--format svg` on `tuifana render` and `tuifana demo`, tested for exact non-blank cell & hex color fidelity.
   - Every panel covered by full, compact, tiny, and 7 edge-case goldens (`empty`, `one_point`, `nan`, `gap`, `huge`, `negative`, `error`).
-- [ ] **Steps C, D, E (Shop story demo, `examples/`, `compare/` kit, `docs/` Pages site)** — next.
+- [x] **Steps C, D, E (Shop story demo, `examples/`, `compare/` kit, `docs/` Pages site)** — complete.
+  - Seed-deterministic NordShop telemetry story (`tuifana-source::story::ShopStory`: 7 services, 10 edge POPs, deploy `checkout v4.18.0` -> DB pool saturation + scrape gap -> rollback `v4.17.9` -> recovery).
+  - Original Grafana dashboards [examples/panel-atlas.json](../examples/panel-atlas.json) (all 14 M1 panels with overrides, mappings, thresholds, stacking, dual axes, repeats, transforms, collapsed row) and [examples/incident-room.json](../examples/incident-room.json).
+  - Recorded Grafana `/api/ds/query` frame codec in `tuifana-frame::grafana`, `tuifana render --dashboard FILE --frames FILE --format svg`, `tuifana export-frames`, and comparison kit under [compare/](../compare/README.md) (local SVG renderer verified + opt-in `127.0.0.1` Grafana capture script written and syntax-checked).
+  - Static Kaamos GitHub Pages site generated directly under [docs/](../docs/index.html) (`index.html`, `gallery.html`, `keys.html`, `agent.html`, `compare.html`, refreshed `docs/assets/demo-*.json`, gallery SVGs, and comparison SVGs via `scripts/build-docs.py`).
 - [ ] **M2 Interaction (full mouse-first TUI + PTY byte-sequence tests)** — not started.
 - [ ] **M2.5 Agent slice (Unix socket, `tuifana mcp`, cherry-picked views, `tuifana pop`)** — not started.
 - [ ] **Attention engine, hooks, before-and-after check, and `tuifana-classify`** — not started.
