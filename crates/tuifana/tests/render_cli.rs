@@ -52,4 +52,37 @@ fn tuifana_render_outputs_exact_dimensions_and_honors_no_color() {
     assert!(!ansi.contains(";38;2;"));
     assert!(!ansi.contains(";48;2;"));
     assert!(ansi.contains("API Request Latency"));
+
+    // SVG output contains exact SVG structure and Kaamos palette colors
+    let svg_out = Command::new(bin)
+        .args([
+            "render",
+            "--dashboard",
+            "demo",
+            "--width",
+            "80",
+            "--height",
+            "24",
+            "--format",
+            "svg",
+        ])
+        .output()
+        .unwrap();
+    assert!(svg_out.status.success());
+    let svg = String::from_utf8(svg_out.stdout).unwrap();
+    assert!(svg.starts_with("<svg "));
+    assert!(svg.contains("#0D1424"));
+    assert!(svg.contains("#4DE1C1"));
+    assert!(svg.ends_with("</svg>\n"));
+
+    // Demo static output must NOT advertise non-working key hints and must not repeat TUIFANA
+    let demo_out = Command::new(bin)
+        .args(["demo", "--width", "120", "--format", "text"])
+        .output()
+        .unwrap();
+    assert!(demo_out.status.success());
+    let demo_txt = String::from_utf8(demo_out.stdout).unwrap();
+    assert!(demo_txt.contains("TUIFANA / Polar Night Telemetry"));
+    assert!(!demo_txt.contains("TUIFANA / TUIFANA"));
+    assert!(!demo_txt.contains("hjkl focus"));
 }

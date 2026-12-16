@@ -137,3 +137,107 @@ fn threshold_labels_never_overwrite_series_ink() {
         }
     }
 }
+
+#[test]
+fn shared_braille_cells_keep_every_series_visible_within_two_columns() {
+    use tuifana_frame::extract_time_series;
+
+    let panel = demo_timeseries_panel();
+    let range = demo_time_range();
+    let frames = demo_timeseries_frames(range);
+    let theme = Theme::kaamos();
+    let extracted = extract_time_series(&frames);
+
+    for (w, h) in [(80, 24), (130, 24)] {
+        let out = render_panel(&PanelRenderInput {
+            panel: &panel,
+            frames: &frames,
+            theme: &theme,
+            size: Size::new(w, h),
+            context: RenderContext {
+                time_range: Some(range),
+                now_ms: Some(DEMO_NOW_MS),
+                data_updated_ms: Some(DEMO_NOW_MS),
+                ..RenderContext::default()
+            },
+        });
+        let plot = out.plot_area.expect("plot area");
+        let span = range.duration_ms() as f64;
+
+        for (s_idx, s) in extracted.iter().enumerate() {
+            let expected_color = theme.series_color(s_idx);
+            let mut missing_run = 0usize;
+
+            for dx in 0..plot.width {
+                let col_t0 =
+                    range.from_ms + ((f64::from(dx) / f64::from(plot.width)) * span).round() as i64;
+                let col_t1 = range.from_ms
+                    + ((f64::from(dx + 1) / f64::from(plot.width)) * span).round() as i64;
+
+                let has_data_in_col =
+                    s.times.iter().zip(s.values.iter()).any(|(&t, &v)| {
+                        t >= col_t0 && t <= col_t1 && v.is_some_and(f64::is_finite)
+                    });
+
+                if !has_data_in_col {
+                    missing_run = 0;
+                    continue;
+                }
+
+                let x = plot.left() + dx;
+                let visible_in_col = (plot.top()..plot.bottom()).any(|y| {
+                    let cell = out.buffer.cell((x, y)).unwrap();
+                    cell.fg == expected_color && is_series_ink_symbol(cell.symbol())
+                });
+
+                if visible_in_col {
+                    missing_run = 0;
+                } else {
+                    missing_run += 1;
+                    assert!(
+                        missing_run <= 2,
+                        "series '{}' ({s_idx}) vanished for {missing_run} consecutive columns at dx={dx} ({w}x{h})",
+                        s.name
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn svg_export_preserves_every_non_blank_cell_and_color() {
+    use tuifana_render::svg::{resolve_cell_colors, rgb_hex};
+
+    let out = render_demo_timeseries(80, 24);
+    let theme = Theme::kaamos();
+    let svg = out.to_svg(&theme);
+    let area = *out.buffer.area();
+
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            let cell = out.buffer.cell((x, y)).unwrap();
+            let sym = cell.symbol();
+            if sym.is_empty() || sym == " " {
+                continue;
+            }
+            let (fg, bg) = resolve_cell_colors(
+                cell.fg,
+                cell.bg,
+                cell.modifier,
+                theme.snow_rgb,
+                theme.night_rgb,
+                &theme,
+            );
+            let needle = format!(
+                "fill=\"{}\" data-cell=\"{x},{y}\" data-bg=\"{}\"",
+                rgb_hex(fg),
+                rgb_hex(bg)
+            );
+            assert!(
+                svg.contains(&needle),
+                "SVG missing non-blank cell ({x},{y}) ({sym:?}): expected {needle}"
+            );
+        }
+    }
+}

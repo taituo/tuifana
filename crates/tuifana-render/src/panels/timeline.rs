@@ -149,12 +149,9 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
     };
     let lanes_h = body.height.saturating_sub(x_axis_h).max(1);
 
-    let max_label_w = lanes
-        .iter()
-        .map(|l| text_width(&l.name))
-        .max()
-        .unwrap_or(6)
-        .min(usize::from(body.width / 3)) as u16;
+    // Fixed clean left label column (bounded consistently so lanes align vertically).
+    let raw_max_label = lanes.iter().map(|l| text_width(&l.name)).max().unwrap_or(6);
+    let max_label_w = (raw_max_label.clamp(6, 16) as u16).min(body.width / 3);
     let label_col_w = if max_label_w > 0 {
         max_label_w.saturating_add(2)
     } else {
@@ -176,42 +173,82 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
         };
     }
 
-    let plot_area = Rect::new(plot_x, body.y, plot_w, lanes_h);
-    hit_regions.push(HitRegion {
-        rect: plot_area,
-        kind: HitKind::PlotArea,
-    });
-
-    let stride: u16 = if usize::from(lanes_h) > lanes.len() * 2 {
-        2
-    } else {
-        1
-    };
-    let max_lanes = (usize::from(lanes_h) / usize::from(stride)).max(1);
+    // Spread lanes evenly (up to 2 rows tall per lane when generous) and place the X axis
+    // DIRECTLY beneath the last lane so there is never dead void above a floating axis.
+    let max_lanes = usize::from(lanes_h).max(1);
     let overflowed = lanes.len() > max_lanes;
     let shown = if overflowed && max_lanes >= 2 {
         max_lanes - 1
     } else {
         lanes.len().min(max_lanes)
     };
+    let usable_lanes_h = if overflowed {
+        lanes_h.saturating_sub(1)
+    } else {
+        lanes_h
+    };
+    let band_h: u16 = if shown > 0 && usize::from(usable_lanes_h) >= shown * 3 {
+        2
+    } else {
+        1
+    };
+    let gap_h: u16 =
+        if shown > 1 && usize::from(usable_lanes_h) >= shown * usize::from(band_h) + (shown - 1) {
+            1
+        } else {
+            0
+        };
+    let used_lanes_h = (shown as u16)
+        .saturating_mul(band_h)
+        .saturating_add(((shown.saturating_sub(1)) as u16).saturating_mul(gap_h))
+        .saturating_add(u16::from(overflowed))
+        .min(lanes_h);
+    let plot_area = Rect::new(plot_x, body.y, plot_w, used_lanes_h);
+    hit_regions.push(HitRegion {
+        rect: plot_area,
+        kind: HitKind::PlotArea,
+    });
 
     for (idx, lane) in lanes.iter().take(shown).enumerate() {
-        let y = body.y.saturating_add((idx as u16).saturating_mul(stride));
-        if y >= plot_area.bottom() {
+        let y0 = body
+            .y
+            .saturating_add((idx as u16).saturating_mul(band_h.saturating_add(gap_h)));
+        if y0 >= plot_area.bottom() {
             break;
         }
+        let label_y = y0
+            .saturating_add(band_h / 2)
+            .min(plot_area.bottom().saturating_sub(1));
         write_text(
             &mut buffer,
             body.x,
-            y,
+            label_y,
             max_label_w,
             &lane.name,
             input.theme.panel_surface_style(),
         );
         if discrete_cells {
-            paint_status_history_lane(&mut buffer, plot_x, y, plot_w, lane, x_range, input.theme);
+            paint_status_history_lane(
+                &mut buffer,
+                plot_x,
+                y0,
+                plot_w,
+                band_h,
+                lane,
+                x_range,
+                input.theme,
+            );
         } else {
-            paint_state_timeline_lane(&mut buffer, plot_x, y, plot_w, lane, x_range, input.theme);
+            paint_state_timeline_lane(
+                &mut buffer,
+                plot_x,
+                y0,
+                plot_w,
+                band_h,
+                lane,
+                x_range,
+                input.theme,
+            );
         }
     }
 
@@ -271,22 +308,22 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_state_timeline_lane(
     buf: &mut Buffer,
     x: u16,
-    y: u16,
+    y0: u16,
     width: u16,
+    band_h: u16,
     lane: &StateLane,
     x_range: TimeRange,
     theme: &Theme,
 ) {
     let w = usize::from(width);
-    if w == 0 || x_range.duration_ms() <= 0 {
+    if w == 0 || band_h == 0 || x_range.duration_ms() <= 0 {
         return;
     }
 
-    // Sample each terminal column honestly via carry-forward from observed timestamps
-    // WITHOUT carrying across explicit `None` gaps!
     let mut cols: Vec<Option<ResolvedState>> = vec![None; w];
     for (ci, slot) in cols.iter_mut().enumerate() {
         let frac = (ci as f64 + 0.5) / (w as f64);
@@ -294,7 +331,8 @@ fn paint_state_timeline_lane(
         *slot = state_at_time(&lane.points, t);
     }
 
-    // Merge contiguous equal states into spans `[start..end)`
+    let text_y = y0.saturating_add(band_h / 2);
+
     let mut i = 0usize;
     while i < w {
         let Some(st) = cols.get(i).and_then(Option::as_ref) else {
@@ -316,65 +354,65 @@ fn paint_state_timeline_lane(
             Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD)
         };
 
-        for dx in 0..span_w {
-            set_cell(buf, sx.saturating_add(dx), y, " ", span_style);
+        let has_right_gap = j < w && cols.get(j).and_then(Option::as_ref).is_none();
+        for dy in 0..band_h {
+            let ry = y0.saturating_add(dy);
+            for dx in 0..span_w {
+                set_cell(buf, sx.saturating_add(dx), ry, " ", span_style);
+            }
+            if span_w >= 3 {
+                set_cell(buf, sx, ry, "▏", span_style);
+                if has_right_gap && span_w >= 4 {
+                    set_cell(buf, sx.saturating_add(span_w - 1), ry, "▕", span_style);
+                }
+            }
         }
 
-        // Crisp left/right span edge delimiters so state transitions and gaps remain
-        // unmistakable even in plain text and Mono without color.
-        let has_right_gap = j < w && cols.get(j).and_then(Option::as_ref).is_none();
-        let inner_x;
-        let inner_w;
-        if span_w >= 3 {
-            set_cell(buf, sx, y, "▏", span_style);
+        let (inner_x, inner_w) = if span_w >= 3 {
             if has_right_gap && span_w >= 4 {
-                set_cell(buf, sx.saturating_add(span_w - 1), y, "▕", span_style);
-                inner_x = sx.saturating_add(1);
-                inner_w = span_w.saturating_sub(2);
+                (sx.saturating_add(1), span_w.saturating_sub(2))
             } else {
-                inner_x = sx.saturating_add(1);
-                inner_w = span_w.saturating_sub(1);
+                (sx.saturating_add(1), span_w.saturating_sub(1))
             }
         } else {
-            inner_x = sx;
-            inner_w = span_w;
-        }
+            (sx, span_w)
+        };
 
-        // Write state label inside the span when it fits (with glyph fallback for narrow spans).
+        // Never print a label unless it fits strictly inside its span without truncation.
         let full_label = format!("{} {}", st.glyph, st.label);
         let full_w = text_width(&full_label) as u16;
         let short_w = text_width(&st.label) as u16;
         if inner_w >= full_w {
             let lx = inner_x.saturating_add(inner_w.saturating_sub(full_w) / 2);
-            write_text(buf, lx, y, full_w, &full_label, span_style);
+            write_text(buf, lx, text_y, full_w, &full_label, span_style);
         } else if inner_w >= short_w {
             let lx = inner_x.saturating_add(inner_w.saturating_sub(short_w) / 2);
-            write_text(buf, lx, y, short_w, &st.label, span_style);
+            write_text(buf, lx, text_y, short_w, &st.label, span_style);
         } else if inner_w >= 1 {
             let lx = inner_x.saturating_add(inner_w / 2);
-            write_text(buf, lx, y, 1, st.glyph, span_style);
+            write_text(buf, lx, text_y, 1, st.glyph, span_style);
         }
 
         i = j;
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_status_history_lane(
     buf: &mut Buffer,
     x: u16,
-    y: u16,
+    y0: u16,
     width: u16,
+    band_h: u16,
     lane: &StateLane,
     x_range: TimeRange,
     theme: &Theme,
 ) {
     let w = usize::from(width);
-    if w == 0 || x_range.duration_ms() <= 0 {
+    if w == 0 || band_h == 0 || x_range.duration_ms() <= 0 {
         return;
     }
 
-    // Discrete buckets: 3-cell wide tiles separated by 1-cell gaps (`[●] [▲] [✖]`) when wide enough,
-    // or compact 1-cell tiles when narrow.
     let (tile_w, step_w) = if w >= 24 {
         (3usize, 4usize)
     } else if w >= 12 {
@@ -383,15 +421,25 @@ fn paint_status_history_lane(
         (1usize, 1usize)
     };
     let buckets = (w / step_w).max(1);
+    let text_y = y0.saturating_add(band_h / 2);
 
+    let span = x_range.duration_ms() as f64;
     for b in 0..buckets {
-        let frac = (b as f64 + 0.5) / (buckets as f64);
-        let t = x_range.from_ms + (frac * (x_range.duration_ms() as f64)).round() as i64;
+        let t0 = x_range.from_ms + ((b as f64) / (buckets as f64) * span).round() as i64;
+        let t1 = x_range.from_ms + (((b + 1) as f64) / (buckets as f64) * span).round() as i64;
         let bx = x.saturating_add((b * step_w) as u16);
         let bw = (tile_w as u16).min(x.saturating_add(width).saturating_sub(bx));
-        let Some(st) = state_at_time(&lane.points, t) else {
-            for dx in 0..bw {
-                set_cell(buf, bx.saturating_add(dx), y, "·", theme.ridge_style());
+        let Some(st) = worst_state_in_bucket(&lane.points, t0, t1) else {
+            for dy in 0..band_h {
+                for dx in 0..bw {
+                    set_cell(
+                        buf,
+                        bx.saturating_add(dx),
+                        y0.saturating_add(dy),
+                        "·",
+                        theme.ridge_style(),
+                    );
+                }
             }
             continue;
         };
@@ -404,16 +452,24 @@ fn paint_status_history_lane(
                 .bg(theme.adapt_rgb(st.rgb))
                 .add_modifier(Modifier::BOLD)
         };
-        for dx in 0..bw {
-            set_cell(buf, bx.saturating_add(dx), y, " ", style);
+        for dy in 0..band_h {
+            for dx in 0..bw {
+                set_cell(
+                    buf,
+                    bx.saturating_add(dx),
+                    y0.saturating_add(dy),
+                    " ",
+                    style,
+                );
+            }
         }
         if bw >= 3 && text_width(&st.label) <= usize::from(bw) {
             let lw = text_width(&st.label) as u16;
             let lx = bx.saturating_add(bw.saturating_sub(lw) / 2);
-            write_text(buf, lx, y, lw, &st.label, style);
+            write_text(buf, lx, text_y, lw, &st.label, style);
         } else {
             let lx = bx.saturating_add(bw / 2);
-            write_text(buf, lx, y, 1, st.glyph, style);
+            write_text(buf, lx, text_y, 1, st.glyph, style);
         }
     }
 }
@@ -425,13 +481,49 @@ fn state_at_time(points: &[StatePoint], t: i64) -> Option<ResolvedState> {
     let idx = points.partition_point(|p| p.time_ms <= t);
     if idx == 0 {
         let first = points.first()?;
-        // Only match near the first point if there's only 1 point or within half-interval.
         if points.len() == 1 {
             return first.state.clone();
         }
         return None;
     }
     points.get(idx - 1).and_then(|p| p.state.clone())
+}
+
+/// Aggregate all samples falling in `[t0, t1)` by worst severity (`✖ > ▲ > ▪ > ●`)
+/// so errors and warnings never vanish when downsampled onto narrow status-history panels.
+fn worst_state_in_bucket(points: &[StatePoint], t0: i64, t1: i64) -> Option<ResolvedState> {
+    let mut found_in_bucket = false;
+    let mut best: Option<ResolvedState> = None;
+    let mut best_rank: u8 = 0;
+
+    for p in points {
+        if p.time_ms >= t0 && p.time_ms < t1 {
+            found_in_bucket = true;
+            if let Some(ref st) = p.state {
+                let rank = severity_rank(st.glyph);
+                if best.is_none() || rank >= best_rank {
+                    best = Some(st.clone());
+                    best_rank = rank;
+                }
+            }
+        }
+    }
+
+    if found_in_bucket {
+        best
+    } else {
+        let mid = t0 + (t1.saturating_sub(t0)) / 2;
+        state_at_time(points, mid)
+    }
+}
+
+const fn severity_rank(glyph: &str) -> u8 {
+    match glyph.as_bytes() {
+        b"\xe2\x9c\x96" => 4, // ✖ crit
+        b"\xe2\x96\xb2" => 3, // ▲ warn
+        b"\xe2\x96\xaa" => 2, // ▪ custom/other
+        _ => 1,               // ● ok
+    }
 }
 
 fn extract_lanes(input: &PanelRenderInput<'_>) -> Vec<StateLane> {

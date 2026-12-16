@@ -1,0 +1,10 @@
+# status_history_compact_44x7 (44x7, class=compact)
+┌────────────────────────────────────────────┐
+│▌ Endpoint Probe History              ○ now │
+│▌ eu-north-1     OK  OK  OK  ERR ERR OK     │
+│▌                                           │
+│▌ us-east-1      OK  OK  OK  OK  OK  OK     │
+│▌                                           │
+│▌ ap-northeast…  OK  OK  OK  OK  WRN OK     │
+│▌                11:00                12:00 │
+└────────────────────────────────────────────┘
