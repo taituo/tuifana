@@ -201,6 +201,81 @@ pub fn demo_row_panel(id: u32, title: &str, y: u16) -> Panel {
     panel
 }
 
+/// Build the demo multi-series `stat` panel.
+#[must_use]
+pub fn demo_stat_panel() -> Panel {
+    let mut panel = Panel::new(2, "Service Availability", PanelType::Stat);
+    panel.grid_pos = GridPos {
+        x: 0,
+        y: 11,
+        w: 12,
+        h: 6,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:availability_pct".to_owned()),
+        legend_format: None,
+        interval: Some("1m".to_owned()),
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:availability_pct"}),
+    }];
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            unit: Some("percent".to_owned()),
+            decimals: Some(2),
+            thresholds: ThresholdsConfig {
+                mode: ThresholdMode::Absolute,
+                steps: vec![
+                    ThresholdStep {
+                        value: None,
+                        color: "red".to_owned(),
+                    },
+                    ThresholdStep {
+                        value: Some(98.0),
+                        color: "yellow".to_owned(),
+                    },
+                    ThresholdStep {
+                        value: Some(99.5),
+                        color: "green".to_owned(),
+                    },
+                ],
+            },
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
+    };
+    panel.options = json!({
+        "colorMode": "value",
+        "graphMode": "area",
+        "showPercentChange": true,
+        "reduceOptions": { "calcs": ["lastNotNull"] }
+    });
+    panel
+}
+
+/// Deterministic frames for the demo `stat` panel (2 series: Checkout & Search).
+#[must_use]
+pub fn demo_stat_frames(range: TimeRange) -> Vec<DataFrame> {
+    let n = 48usize;
+    let step = range.duration_ms() / (n as i64 - 1).max(1);
+    let mut times = Vec::with_capacity(n);
+    let mut checkout = Vec::with_capacity(n);
+    let mut search = Vec::with_capacity(n);
+    for i in 0..n {
+        times.push(Some(range.from_ms + (i as i64) * step));
+        let f = (i as f64) / ((n - 1) as f64);
+        checkout.push(Some(99.2 + 0.65 * f + 0.08 * (f * 9.0).sin()));
+        search.push(Some(99.6 - 1.15 * f - 0.12 * (f * 6.0).cos()));
+    }
+    let mut df = DataFrame::new("availability");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::time("Time", times));
+    df.fields.push(Field::number("checkout", checkout));
+    df.fields.push(Field::number("search", search));
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -223,7 +298,11 @@ pub fn demo_dashboard() -> Dashboard {
             to: "now".to_owned(),
         },
         variables: Vec::new(),
-        panels: vec![demo_row_panel(100, "Core Telemetry", 0), ts],
+        panels: vec![
+            demo_row_panel(100, "Core Telemetry", 0),
+            ts,
+            demo_stat_panel(),
+        ],
         annotations: demo_annotations(range),
         links: Vec::new(),
         schema_version: 39,
@@ -240,6 +319,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
         .unwrap_or("");
     match expr {
         "demo:api_latency_ms" => demo_timeseries_frames(range),
+        "demo:availability_pct" => demo_stat_frames(range),
         _ => demo_timeseries_frames(range),
     }
 }

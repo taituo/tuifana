@@ -4,6 +4,7 @@
 //! Contract: `(panel, frames, theme, size, context) -> (ratatui::Buffer, Vec<HitRegion>, metadata)`.
 
 pub mod axis;
+pub mod big_digits;
 pub mod canvas;
 pub mod chart;
 pub mod chrome;
