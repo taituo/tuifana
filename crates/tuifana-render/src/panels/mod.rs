@@ -4,6 +4,7 @@ pub mod barchart;
 pub mod bargauge;
 pub mod gauge;
 pub mod heatmap;
+pub mod histogram;
 pub mod piechart;
 pub mod row;
 pub mod stat;
@@ -37,6 +38,7 @@ pub fn dispatch_panel(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
         PanelType::BarChart => barchart::render_barchart(input),
         PanelType::Text => text_panel::render_text(input),
         PanelType::Heatmap => heatmap::render_heatmap(input),
+        PanelType::Histogram => histogram::render_histogram(input),
         PanelType::Timeseries => timeseries::render_timeseries(input),
         _ => render_fallback_table(input),
     }

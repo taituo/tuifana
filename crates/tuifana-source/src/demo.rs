@@ -921,6 +921,57 @@ pub fn demo_heatmap_frames(range: TimeRange) -> Vec<DataFrame> {
     vec![df]
 }
 
+/// Build the demo `histogram` panel (computed response payload size distribution).
+#[must_use]
+pub fn demo_histogram_panel() -> Panel {
+    let mut panel = Panel::new(12, "Payload Size Histogram", PanelType::Histogram);
+    panel.grid_pos = GridPos {
+        x: 16,
+        y: 41,
+        w: 8,
+        h: 8,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:payload_bytes".to_owned()),
+        legend_format: None,
+        interval: None,
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:payload_bytes"}),
+    }];
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            unit: Some("bytes".to_owned()),
+            decimals: Some(0),
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
+    };
+    panel.options = json!({ "bucketCount": 10 });
+    panel
+}
+
+/// Deterministic raw payload size samples for `histogram` (log-normal-like bell curve).
+#[must_use]
+pub fn demo_histogram_frames() -> Vec<DataFrame> {
+    let mut rng = DeterministicRng::new(0x701F_A4A0_1212);
+    let mut vals = Vec::with_capacity(240);
+    for _ in 0..240 {
+        // Sum 4 uniforms (Irwin-Hall bell curve) centered around ~12 KiB
+        let sum = rng.next_signed_unit()
+            + rng.next_signed_unit()
+            + rng.next_signed_unit()
+            + rng.next_signed_unit();
+        let bytes = (12_288.0 + sum * 3_200.0).clamp(1_024.0, 28_672.0);
+        vals.push(Some(bytes));
+    }
+    let mut df = DataFrame::new("payloads");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::number("response_bytes", vals));
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -958,6 +1009,7 @@ pub fn demo_dashboard() -> Dashboard {
             demo_row_panel(102, "Runbooks, Distributions & Geo", 40),
             demo_text_panel(),
             demo_heatmap_panel(),
+            demo_histogram_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),
@@ -984,6 +1036,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
         "demo:region_traffic" => demo_piechart_frames(),
         "demo:requests_by_service" => demo_barchart_frames(),
         "demo:latency_heatmap" => demo_heatmap_frames(range),
+        "demo:payload_bytes" => demo_histogram_frames(),
         _ => demo_timeseries_frames(range),
     }
 }
