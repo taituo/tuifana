@@ -860,6 +860,67 @@ pub fn demo_text_panel() -> Panel {
     panel
 }
 
+/// Build the demo `heatmap` panel (pre-bucketed request latency heatmap).
+#[must_use]
+pub fn demo_heatmap_panel() -> Panel {
+    let mut panel = Panel::new(11, "Latency Distribution Heatmap", PanelType::Heatmap);
+    panel.grid_pos = GridPos {
+        x: 8,
+        y: 41,
+        w: 8,
+        h: 8,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:latency_heatmap".to_owned()),
+        legend_format: None,
+        interval: Some("2m".to_owned()),
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:latency_heatmap"}),
+    }];
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            unit: Some("ms".to_owned()),
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
+    };
+    panel.options = json!({ "calculate": false });
+    panel
+}
+
+/// Deterministic pre-bucketed latency heatmap frames (bimodal wave + incident hot band).
+#[must_use]
+pub fn demo_heatmap_frames(range: TimeRange) -> Vec<DataFrame> {
+    let n = 36usize;
+    let step = range.duration_ms() / (n as i64 - 1).max(1);
+    let bucket_bounds = ["10", "20", "35", "50", "75", "100", "150", "200"];
+    let mut times = Vec::with_capacity(n);
+    let mut cols: Vec<Vec<Option<f64>>> = vec![Vec::with_capacity(n); bucket_bounds.len()];
+
+    for i in 0..n {
+        times.push(Some(range.from_ms + (i as i64) * step));
+        let frac = (i as f64) / ((n - 1) as f64);
+        // Center shifts upward during the 11:28–11:40 incident spike
+        let incident = (-((frac - 0.60) / 0.10).powi(2)).exp();
+        let center = 2.0 + 3.2 * incident + 0.6 * (frac * std::f64::consts::TAU).sin();
+        for (bi, col) in cols.iter_mut().enumerate() {
+            let d = (bi as f64) - center;
+            let count = (120.0 * (-0.5 * (d / 1.15).powi(2)).exp()).round();
+            col.push(if count >= 4.0 { Some(count) } else { Some(0.0) });
+        }
+    }
+
+    let mut df = DataFrame::new("latency_heatmap");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::time("Time", times));
+    for (bound, values) in bucket_bounds.iter().zip(cols) {
+        df.fields.push(Field::number(*bound, values));
+    }
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -896,6 +957,7 @@ pub fn demo_dashboard() -> Dashboard {
             demo_barchart_panel(),
             demo_row_panel(102, "Runbooks, Distributions & Geo", 40),
             demo_text_panel(),
+            demo_heatmap_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),
@@ -921,6 +983,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
         "demo:service_slo_table" => demo_table_frames(),
         "demo:region_traffic" => demo_piechart_frames(),
         "demo:requests_by_service" => demo_barchart_frames(),
+        "demo:latency_heatmap" => demo_heatmap_frames(range),
         _ => demo_timeseries_frames(range),
     }
 }
