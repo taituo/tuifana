@@ -141,28 +141,40 @@ Each milestone ends with passing checks, an updated `docs/STATUS.md`, and a clea
   - Gates: `kill -9` loop loses zero confirmed notes; 5,000 rows scroll within frame budget;
     class rename preserves every assignment; a person's class survives 1,000 reclassify
     runs; a malicious repo fixture executes nothing.
-- **M2.46 Session insight.** Helps a person understand long, rambling agent sessions.
-  - **Privacy & opt-in:** strictly off by default (unlike everything else, it reads session
-    transcripts); enabled per agent; local models only unless the user explicitly allows an
-    exact address; secrets redacted first; stores only results and turn references (never
-    raw transcripts).
-  - **Inputs:** optional adapter for wadachi's normalised transcript format, plus direct
-    readers for supported agents.
-  - **Outputs:** per-session thread map splitting topics with state (`open`, `decided`,
-    `done`, `dropped`), start/return turns, unanswered questions, decisions with attribution,
-    and ideas promotable to notes with one key. Health flags (describing agent sessions,
-    never a person), each with confidence, plain reason, and exact turn references: context
-    poisoning (instructions hidden in web pages, files, or tool results), disproved claim
-    still relied on, contradicting instructions, goal drift, loops and repeated failures, and
-    over-suspicion (repeatedly refusing, re-checking, or distrusting harmless content
-    without new evidence). Shown as a column in the Work table.
-  - **Safety & handover:** detector treats all session text strictly as data, has no tools,
-    emits only a strict schema, and is tested against adversarial attacks targeting the
-    detector itself. Never edits, deletes, or stops a session; offers a clean handover
-    summary for a fresh session that the person reviews first.
-  - Gate: publish measured precision and recall on an original labelled test set including
-    harmless look-alikes (such as a security discussion quoting an attack), plus adversarial
-    self-defense tests.
+- **M2.46 Session insight & live sidetrack detector (on wadachi).**
+  - **No duplication of wadachi (`github.com/taituo/wadachi`):** wadachi already provides the
+    normalised session record format, agent converters, separate annotation layers, and
+    after-the-fact classification. TUIFANA reads wadachi sessions and annotations as they
+    are, follows wadachi's rules (never invent, every event points to its source,
+    interpretations live in separate annotation layers marked `computed`, `human`, or
+    `model-written`), and writes TUIFANA's own results strictly as a wadachi annotation
+    layer in that format — never mutating session files.
+  - **Privacy & opt-in:** strictly off by default; enabled per agent; local models only
+    unless the user explicitly allows an exact address; secrets redacted first; goal text
+    is treated as content under the same privacy rules.
+  - **Live sidetrack detector:**
+    - **(a) Goal:** per session, taken from the work item title or first request, shown to
+      the person, and editable at any time.
+    - **(b) Live classification:** events from `tuifana hook` and `tuifana event` are judged
+      as `on goal`, `useful detour` (needed for the goal, such as fixing a broken build),
+      `sidetrack`, or `new goal`, each with confidence and a plain reason.
+    - **(c) Cheap signals first:** files, repo, branch, commands, error being fixed, and
+      word overlap with the goal answer immediately; the classifier refines asynchronously
+      afterwards and never delays the agent.
+    - **(d) No flicker:** a sidetrack is announced only after several events in a row or a
+      set duration, and stays silent below the confidence threshold.
+    - **(e) Display:** one line per session (`goal > detour > now`) with depth and time away
+      from the goal, plus a band on the session timeline and a column in the Work table.
+    - **(f) One-key actions:** back to goal, park this as a note, make it the new goal,
+      split into its own work item, and "that was not a sidetrack" (which becomes a local
+      training example).
+    - **(g) Non-intrusive:** never interrupts the agent or the person; an agent may query
+      MCP `goal_status`, and a one-line reminder to the agent is opt-in per session.
+    - **(h) Session views & handover:** surfaces wadachi thread/health annotation layers in
+      the Work table and offers a human-reviewed clean handover summary without editing,
+      deleting, or stopping any session.
+  - Gate: replay of original scripted sessions with labelled switches reporting detection
+    delay in events, precision and recall, and false alarms per hour.
 - **M2.5 Agent slice (on demo data).** Command bus on `0600` Unix socket; `tuifana mcp`
   over stdio exposing `panel_find`, `panel_list`, `panel_read` (`summary`, `json`, `text`),
   `panel_show`, `panel_pin`, `panel_dismiss`, `view_combine`, `time_set`, `wait_for`;

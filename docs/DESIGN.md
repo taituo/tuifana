@@ -266,32 +266,35 @@ useful with no Grafana at all:
   before every schema migration, an append-only change log backing undo, crash-tested writes,
   and JSON/Markdown export and import.
 
-## Session insight (M2.46)
+## Session insight & live sidetrack detector (M2.46)
 
-Helps a person understand long, rambling agent sessions without altering them:
+TUIFANA integrates with [wadachi](https://github.com/taituo/wadachi) without duplicating it:
 
-- **Opt-in and privacy:** strictly off by default because, unlike every other feature, it
-  reads session transcripts. Enabled per agent; uses local models only unless the user
-  explicitly allows an exact endpoint address; redacts secrets first; stores only analysis
-  results and turn references (never raw transcript bodies).
-- **Inputs:** optional adapter for wadachi's normalised transcript format, followed by direct
-  readers for the agents TUIFANA supports.
-- **Outputs:**
-  - **Thread map:** splits a session into topics with state (`open`, `decided`, `done`,
-    `dropped`), start and return turns, unanswered questions, decisions with attribution, and
-    ideas promotable into notes with one key.
-  - **Health flags** (describing agent sessions, never a person; each with confidence, plain
-    reason, and exact turn references as evidence, surfaced as a column in the Work table):
-    1. Context poisoning (instructions hidden in a web page, file, or tool result).
-    2. Disproved claim still relied upon later.
-    3. Contradicting instructions.
-    4. Drift from the original goal.
-    5. Loops and repeated failures.
-    6. Over-suspicion (repeatedly refusing, re-checking, or distrusting harmless content
-       without new evidence).
-- **Isolation and handover:** the detector treats all session text strictly as data, has no
-  tools, returns only a strict schema, and is tested against prompt-injection attacks aimed
-  at the detector itself. It never edits, deletes, or stops a session; instead it offers a
-  clean handover summary for starting a fresh session, reviewed by the person first.
-  Measured precision and recall are published on an original labelled test set that includes
-  harmless look-alikes (such as a security discussion quoting an attack).
+- **wadachi contract:** wadachi already owns the normalised session record format, agent
+  converters, separate annotation layers, and after-the-fact session classification. TUIFANA
+  reads wadachi sessions and annotation layers as they are, obeys wadachi's rules (never
+  invent data, every event points back to its source, interpretations live in separate
+  annotation layers marked `computed`, `human`, or `model-written`), and writes TUIFANA's
+  own outputs strictly as a wadachi annotation layer — never writing into session files.
+- **Live sidetrack detector:** what TUIFANA adds on top of wadachi is live goal tracking:
+  - **Goal:** each session has a goal taken from the work item title or first request,
+    displayed to the person, and editable at any time. Goal text is content and obeys the
+    same opt-in, redaction, and local-model-first privacy rules.
+  - **Live events:** ingested from `tuifana hook` and `tuifana event`, each judged as
+    `on goal`, `useful detour` (needed for the goal, e.g., fixing a broken build),
+    `sidetrack`, or `new goal`, with confidence and a plain reason.
+  - **Cheap signals first:** files, repo, branch, commands, active error being fixed, and
+    word overlap with the goal classify immediately; the classifier refines asynchronously
+    afterwards and never delays the agent.
+  - **No flicker:** a sidetrack is announced only after several consecutive events or a
+    configured duration, and stays silent below the confidence threshold.
+  - **Display:** one compact line per session (`goal > detour > now`) with detour depth and
+    time away from the goal, plus a band on the session timeline and a column in the Work
+    table.
+  - **One-key actions:** back to goal, park this as a note, make it the new goal, split into
+    its own work item, and "that was not a sidetrack" (recorded as a local training example).
+  - **Non-intrusive:** never interrupts the agent or the person. An agent may query MCP
+    `goal_status`, and a one-line reminder to the agent is strictly opt-in per session.
+- **Privacy & non-interference:** strictly off by default, enabled per agent, local models
+  only unless an exact address is explicitly allowed, secrets redacted first. TUIFANA never
+  edits, deletes, or stops a session; handover summaries are reviewed by the person first.

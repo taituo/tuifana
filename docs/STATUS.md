@@ -42,7 +42,7 @@
   - Real Linux PTY integration test (`crates/tuifana/tests/pty_interaction.rs`) driving real SGR mouse and key byte sequences and verifying `termios` (`ICANON`, `ECHO`) & escape-sequence restoration on both `'q'` exit and `SIGTERM`.
 - [ ] **M2.4 herdr integration and unified backend** — planned.
 - [ ] **M2.45 Work (`tuifana work`: table, safe git facts, notes, custom classes, auto pages, multi-machine)** — planned.
-- [ ] **M2.46 Session insight (opt-in transcript thread map, health flags, clean handover)** — planned.
+- [ ] **M2.46 Session insight & live sidetrack detector (on wadachi)** — planned.
 - [ ] **M2.5 Agent slice (Unix socket, `tuifana mcp`, cherry-picked views, `tuifana pop`)** — planned.
 - [ ] **Attention engine, hooks, before-and-after check, and `tuifana-classify`** — planned.
 - [ ] **M3 Real data & Prometheus-compatible query API (Prometheus/VictoriaMetrics, Grafana HTTP & Live, SQLite WAL)** — planned.
