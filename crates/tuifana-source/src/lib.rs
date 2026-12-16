@@ -3,6 +3,7 @@
 //! Rule: async, tokio.
 
 pub mod demo;
+pub mod story;
 
 use std::future::Future;
 use std::pin::Pin;

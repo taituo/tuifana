@@ -1,0 +1,391 @@
+{
+  "uid": "tuifana-incident-room",
+  "title": "NordShop Incident Room — Checkout v4.18",
+  "description": "Operations triage dashboard capturing the NordShop checkout v4.18.0 DB lock incident, rollback to v4.17.9, and recovery.",
+  "tags": ["tuifana", "incident", "nordshop", "slo"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "type": "custom",
+        "label": "Service",
+        "query": "checkout,api-gateway,payments,postgres-primary",
+        "current": { "text": "checkout", "value": "checkout" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 100,
+      "type": "row",
+      "title": "Incident Executive Summary — SEV-2 Checkout Saturation",
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 1 },
+      "collapsed": false
+    },
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "SLO Availability (1h)",
+      "gridPos": { "x": 0, "y": 1, "w": 9, "h": 7 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:availability_and_orders" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "value": null, "color": "red" },
+              { "value": 98.5, "color": "yellow" },
+              { "value": 99.5, "color": "green" }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "showPercentChange": true,
+        "reduceOptions": { "calcs": ["lastNotNull"] }
+      }
+    },
+    {
+      "id": 2,
+      "type": "gauge",
+      "title": "Peak Saturation",
+      "gridPos": { "x": 9, "y": 1, "w": 8, "h": 7 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:resource_pressure" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "value": null, "color": "green" },
+              { "value": 70, "color": "yellow" },
+              { "value": 85, "color": "red" }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showThresholdMarkers": true,
+        "showThresholdLabels": true,
+        "reduceOptions": { "calcs": ["lastNotNull"] }
+      }
+    },
+    {
+      "id": 3,
+      "type": "text",
+      "title": "Incident Timeline & Runbook",
+      "gridPos": { "x": 17, "y": 1, "w": 7, "h": 7 },
+      "options": {
+        "mode": "markdown",
+        "content": "# SEV-2: Checkout Latency\n- **11:22 UTC** deploy `checkout v4.18.0`\n- **11:24 UTC** `postgres-primary` pool hits 96%\n- **11:31 UTC** DB exporter gap (3m)\n- **11:37 UTC** rollback `v4.17.9`\n- **11:42 UTC** p99 & 5xx recovered"
+      }
+    },
+    {
+      "id": 101,
+      "type": "row",
+      "title": "Golden Signals & Service Health",
+      "gridPos": { "x": 0, "y": 8, "w": 24, "h": 1 },
+      "collapsed": false
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Core Path Latency p99 (Deploy & Rollback)",
+      "gridPos": { "x": 0, "y": 9, "w": 14, "h": 10 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:checkout_latency" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "value": null, "color": "green" },
+              { "value": 80, "color": "yellow" },
+              { "value": 150, "color": "red" }
+            ]
+          },
+          "custom": {
+            "fillOpacity": 16,
+            "gradientMode": "opacity",
+            "spanNulls": false,
+            "thresholdsStyle": { "mode": "dashed" }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": ["lastNotNull", "max"]
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Checkout 5xx Rate vs Orders/min",
+      "gridPos": { "x": 14, "y": 9, "w": 10, "h": 10 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:error_rate_and_rps" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "value": null, "color": "green" },
+              { "value": 1.0, "color": "yellow" },
+              { "value": 3.0, "color": "red" }
+            ]
+          },
+          "custom": { "thresholdsStyle": { "mode": "dashed" } }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "orders_per_min" },
+            "properties": [
+              { "id": "displayName", "value": "Orders/m" },
+              { "id": "unit", "value": "cpm" },
+              { "id": "custom.axisPlacement", "value": "right" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "checkout_5xx_pct" },
+            "properties": [
+              { "id": "displayName", "value": "5xx %" },
+              { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "state-timeline",
+      "title": "Service Health Transitions",
+      "gridPos": { "x": 0, "y": 19, "w": 12, "h": 8 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:service_states" }
+      ],
+      "fieldConfig": { "defaults": {}, "overrides": [] }
+    },
+    {
+      "id": 7,
+      "type": "status-history",
+      "title": "Regional Probe History",
+      "gridPos": { "x": 12, "y": 19, "w": 12, "h": 8 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:probe_history" }
+      ],
+      "fieldConfig": { "defaults": {}, "overrides": [] }
+    },
+    {
+      "id": 102,
+      "type": "row",
+      "title": "Blast Radius, Saturation & Tail Latency",
+      "gridPos": { "x": 0, "y": 27, "w": 24, "h": 1 },
+      "collapsed": false
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Service Triage Table (Sorted by p99)",
+      "gridPos": { "x": 0, "y": 28, "w": 14, "h": 9 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:service_slo_table" }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "p99" },
+            "properties": [
+              { "id": "unit", "value": "ms" },
+              { "id": "decimals", "value": 1 },
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "value": null, "color": "green" },
+                    { "value": 80, "color": "yellow" },
+                    { "value": 150, "color": "red" }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Load" },
+            "properties": [
+              { "id": "unit", "value": "percent" },
+              { "id": "decimals", "value": 0 },
+              { "id": "custom.cellOptions", "value": { "type": "gauge" } },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "value": null, "color": "green" },
+                    { "value": 70, "color": "yellow" },
+                    { "value": 85, "color": "red" }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Errors" },
+            "properties": [
+              { "id": "unit", "value": "percent" },
+              { "id": "decimals", "value": 2 },
+              { "id": "custom.cellOptions", "value": { "type": "color-background" } },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "value": null, "color": "green" },
+                    { "value": 0.5, "color": "yellow" },
+                    { "value": 1.5, "color": "red" }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Trend" },
+            "properties": [
+              { "id": "custom.cellOptions", "value": { "type": "sparkline" } }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "footer": { "show": true, "reducer": ["mean"] },
+        "sortBy": [{ "displayName": "p99", "desc": true }]
+      }
+    },
+    {
+      "id": 9,
+      "type": "bargauge",
+      "title": "Pool & Queue Saturation",
+      "gridPos": { "x": 14, "y": 28, "w": 10, "h": 9 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:worker_saturation" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "value": null, "color": "green" },
+              { "value": 65, "color": "yellow" },
+              { "value": 85, "color": "red" }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": { "calcs": ["lastNotNull"] }
+      }
+    },
+    {
+      "id": 10,
+      "type": "heatmap",
+      "title": "Checkout Latency Distribution",
+      "gridPos": { "x": 0, "y": 37, "w": 12, "h": 9 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:latency_heatmap" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "options": { "calculate": false }
+    },
+    {
+      "id": 11,
+      "type": "barchart",
+      "title": "HTTP 2xx / 4xx / 5xx by Service",
+      "gridPos": { "x": 12, "y": 37, "w": 12, "h": 9 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:requests_by_status" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "options": {
+        "orientation": "vertical",
+        "stacking": "normal",
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" }
+      }
+    },
+    {
+      "id": 12,
+      "type": "geomap",
+      "title": "Global Edge POP Impact",
+      "gridPos": { "x": 0, "y": 46, "w": 24, "h": 10 },
+      "datasource": { "type": "grafana-testdata-datasource", "uid": "testdata" },
+      "targets": [
+        { "refId": "A", "scenarioId": "csv_content", "expr": "story:edge_pops" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "value": null, "color": "green" },
+              { "value": 70, "color": "yellow" },
+              { "value": 120, "color": "red" }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "view": { "lat": 20, "lon": 12, "zoom": 1 } }
+    }
+  ]
+}
