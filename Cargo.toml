@@ -57,3 +57,7 @@ unicode-width = "0.2"
 tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "sync", "time"] }
 # CLI argument and subcommand parser for the tuifana binary (MIT OR Apache-2.0)
 clap = { version = "4.5", features = ["derive"] }
+# Cross-platform terminal raw mode, alternate screen, and SGR mouse events for the TUI binary (MIT)
+crossterm = "0.29"
+# Safe POSIX SIGINT/SIGTERM flags so interactive TUI restores terminal state cleanly (MIT OR Apache-2.0)
+signal-hook = "0.3"

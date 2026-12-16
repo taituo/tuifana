@@ -32,12 +32,22 @@
   - Original Grafana dashboards [examples/panel-atlas.json](../examples/panel-atlas.json) (all 14 M1 panels with overrides, mappings, thresholds, stacking, dual axes, repeats, transforms, collapsed row) and [examples/incident-room.json](../examples/incident-room.json).
   - Recorded Grafana `/api/ds/query` frame codec in `tuifana-frame::grafana`, `tuifana render --dashboard FILE --frames FILE --format svg`, `tuifana export-frames`, and comparison kit under [compare/](../compare/README.md) (local SVG renderer verified + opt-in `127.0.0.1` Grafana capture script written and syntax-checked).
   - Static Kaamos GitHub Pages site generated directly under [docs/](../docs/index.html) (`index.html`, `gallery.html`, `keys.html`, `agent.html`, `compare.html`, refreshed `docs/assets/demo-*.json`, gallery SVGs, and comparison SVGs via `scripts/build-docs.py`).
-- [ ] **M2 Interaction (full mouse-first TUI + PTY byte-sequence tests)** — not started.
-- [ ] **M2.5 Agent slice (Unix socket, `tuifana mcp`, cherry-picked views, `tuifana pop`)** — not started.
-- [ ] **Attention engine, hooks, before-and-after check, and `tuifana-classify`** — not started.
-- [ ] **M3 Real data (Prometheus/VictoriaMetrics, Grafana HTTP & Live, SQLite WAL)** — not started.
-- [ ] **M4 Lenses & Prometheus-compatible query endpoint** — not started.
-- [ ] **M6 Remaining panels, `tuifana doctor`, benchmarks** — not started.
+- [x] **Grafana 11.4.0 accuracy & comparison fairness fixes** — complete.
+  - All 9 side-by-side data accuracy bugs fixed and locked down with regression tests against real recorded Grafana 11.4.0 responses in `crates/tuifana-render/tests/grafana_accuracy.rs`: status-history 1-cell-per-sample & gap-marked merging, heatmap ordinal bucket Y-axis labels, Grafana histogram `bucketSize`/`bucketCount` matching, continuous percent-stacked timeseries fill, zero-baseline bar cleanup, stat sig-fig percent change without signed zero, strict `1/2/2.5/5` axis ticks and plain `0`, piechart `reduceOptions.values` handling, and no guessed timeline colors without explicit mappings.
+  - Comparison kit fairness: `reduceOptions.values: true` on row-per-slice piecharts, explicit color mappings on all state-timeline & status-history panels, built-in `-- Grafana --` annotations with real deploy/rollback events, nested DataFrame sparklines in `inject_testdata.py` and `tuifana-frame::grafana`, `showValue: "never"` on stacked barcharts, keyless `osm-standard` geomap basemap, collapsed-row panel hoisting, plain `podman` + `--browser` support in `compare/capture-grafana.sh`, and honest placeholder-free `docs/compare.html` + clearly marked Planned `docs/agent.html`.
+- [x] **M2 Interaction (full mouse-first TUI + PTY byte-sequence tests)** — complete.
+  - Terminal-free interactive `SessionState` and serializable `Command` bus (`command_schema()`) in `tuifana-core`: click focus, click row fold, click legend isolate / ctrl-click toggle, hover shared crosshair & tooltip across all time panels, drag time-range select, wheel zoom around cursor, shift-wheel pan, double-click zoom out, double-click title fullscreen toggle across 4 space levels (`Wall`, `Grid`, `Panel`, `Point`), drag table column edge to resize, click table header to sort; every mouse gesture paired with a keyboard shortcut and named command.
+  - `tuifana tui` (`crates/tuifana/src/tui.rs`) using `crossterm` raw mode, alternate screen, SGR mouse capture, and `TerminalGuard` + `signal-hook` (`SIGINT`/`SIGTERM`) + panic hook restoring terminal modes cleanly.
+  - Bottom bar lists only active working keys in interactive mode and remains omitted on static `tuifana demo`.
+  - Real Linux PTY integration test (`crates/tuifana/tests/pty_interaction.rs`) driving real SGR mouse and key byte sequences and verifying `termios` (`ICANON`, `ECHO`) & escape-sequence restoration on both `'q'` exit and `SIGTERM`.
+- [ ] **M2.4 herdr integration and unified backend** — planned.
+- [ ] **M2.45 Work (`tuifana work`: table, safe git facts, notes, custom classes, auto pages, multi-machine)** — planned.
+- [ ] **M2.46 Session insight (opt-in transcript thread map, health flags, clean handover)** — planned.
+- [ ] **M2.5 Agent slice (Unix socket, `tuifana mcp`, cherry-picked views, `tuifana pop`)** — planned.
+- [ ] **Attention engine, hooks, before-and-after check, and `tuifana-classify`** — planned.
+- [ ] **M3 Real data & Prometheus-compatible query API (Prometheus/VictoriaMetrics, Grafana HTTP & Live, SQLite WAL)** — planned.
+- [ ] **M4 Lenses** — planned.
+- [ ] **M6 Remaining panels, `tuifana doctor`, benchmarks** — planned.
 
 ## Open questions
 
@@ -45,14 +55,10 @@
 
 ## Verification log
 
-### M1 Gate (all 14 core panels complete)
+### M2 Gate (Interactive mouse-first TUI, 9 accuracy fixes, and real PTY tests)
 
 ```text
 cargo fmt --check: exit 0
-cargo clippy --all-targets -- -D warnings: Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.16s
-tuifana (tests/render_cli.rs): test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
-tuifana-frame (lib): test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-tuifana-model (lib): test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-tuifana-render (lib): test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-tuifana-render (14 panel golden & regression suites): 26 passed; 0 failed (barchart 3, bargauge 1, gauge 2, geomap 1, heatmap 2, histogram 1, piechart 1, row 1, stat 1, state_timeline 1, status_history 2, table 2, text 1, timeseries 7)
+cargo clippy --all-targets -- -D warnings: exit 0
+cargo test: all unit, golden, Grafana 11.4.0 accuracy (9/9), example, CLI, core session, and Linux PTY mouse/signal tests pass
 ```

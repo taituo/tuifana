@@ -1,13 +1,19 @@
 //! `tuifana-core` — session state, compact ID space (`d1`, `d1:p4`, `l2`),
-//! zoom levels, command bus, scheduler, and lenses.
+//! zoom levels, named command bus, scheduler, and lenses.
 //!
 //! Rule: no terminal dependencies.
 
+pub mod command;
+pub mod session;
+
+pub use command::{
+    Command, CommandDescriptor, CommandOutcome, FocusDir, InputKey, InputKeyCode, InputModifiers,
+    InputMouse, InputMouseKind, command_schema,
+};
+pub use session::{RenderMeta, SessionState};
+
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use tuifana_frame::DataFrame;
-use tuifana_model::{Dashboard, Panel, TimeRange};
 
 /// Short dashboard identifier (`d1`, `d2`, ...).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -70,50 +76,5 @@ impl ZoomLevel {
             Self::Panel => Self::Grid,
             Self::Point => Self::Panel,
         }
-    }
-}
-
-/// Core session state holding loaded dashboard, active range, focus, and cached frames.
-#[derive(Debug, Clone)]
-pub struct SessionState {
-    pub dashboard_id: DashboardId,
-    pub dashboard: Dashboard,
-    pub time_range: TimeRange,
-    pub zoom_level: ZoomLevel,
-    pub focused_panel: Option<u32>,
-    pub marked_panels: BTreeSet<u32>,
-    pub panel_frames: BTreeMap<u32, Vec<DataFrame>>,
-}
-
-impl SessionState {
-    #[must_use]
-    pub fn new(dashboard: Dashboard, time_range: TimeRange) -> Self {
-        let focused_panel = dashboard.panels.first().map(|p| p.id);
-        Self {
-            dashboard_id: DashboardId(1),
-            dashboard,
-            time_range,
-            zoom_level: ZoomLevel::Grid,
-            focused_panel,
-            marked_panels: BTreeSet::new(),
-            panel_frames: BTreeMap::new(),
-        }
-    }
-
-    #[must_use]
-    pub fn find_panel(&self, selector: &str) -> Option<&Panel> {
-        if let Ok(id) = selector.parse::<u32>() {
-            return self.dashboard.panels.iter().find(|p| p.id == id);
-        }
-        if let Some(id_str) = selector.rsplit_once(":p").map(|(_, p)| p)
-            && let Ok(id) = id_str.parse::<u32>()
-        {
-            return self.dashboard.panels.iter().find(|p| p.id == id);
-        }
-        let lower = selector.to_ascii_lowercase();
-        self.dashboard
-            .panels
-            .iter()
-            .find(|p| p.title.to_ascii_lowercase().contains(&lower))
     }
 }

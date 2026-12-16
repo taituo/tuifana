@@ -4,17 +4,39 @@
 //! Pure, no IO, no clock reads. Reused by `tuifana demo`, `tuifana render`, and the M2 TUI.
 
 use crate::output::{
-    HitKind, HitRegion, PanelRenderInput, PanelRenderOutput, RenderContext, StreamMode, blit_buffer,
+    GeoViewport, HitKind, HitRegion, PanelRenderInput, PanelRenderOutput, RenderContext,
+    StreamMode, TableViewState, blit_buffer,
 };
 use crate::panels::dispatch_panel;
-use crate::text::{fill_rect, text_width, write_text, write_text_right};
+use crate::text::{fill_rect, set_cell, text_width, write_text, write_text_right};
 use crate::theme::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Rect, Size};
 use ratatui::style::{Modifier, Style};
 use std::collections::{BTreeMap, BTreeSet};
-use tuifana_frame::DataFrame;
-use tuifana_model::{Dashboard, Panel, PanelType, TimeRange, UtcDateTime};
+use tuifana_frame::{DataFrame, FieldKind};
+use tuifana_model::{Dashboard, Panel, PanelType, TimeRange, UtcDateTime, format_value};
+
+/// Spatial zoom level rendered by the dashboard compositor.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum DashboardZoom {
+    Wall,
+    #[default]
+    Grid,
+    Panel,
+    Point,
+}
+
+/// Optional per-panel interactive view overrides passed into `render_dashboard_view`.
+#[derive(Debug, Clone, Default)]
+pub struct DashboardViewOptions<'a> {
+    pub zoom: DashboardZoom,
+    pub table_states: Option<&'a BTreeMap<u32, TableViewState>>,
+    pub y_scales: Option<&'a BTreeMap<u32, (f64, f64)>>,
+    pub geo_viewports: Option<&'a BTreeMap<u32, GeoViewport>>,
+    /// Active drag selection `(panel_id, start_screen_x, end_screen_x)` drawn as an ember band.
+    pub drag_selection: Option<(u32, u16, u16)>,
+}
 
 /// One laid-out panel slot in dashboard-virtual coordinates (before scroll clipping).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +73,9 @@ pub struct DashboardRenderInput<'a> {
 pub struct DashboardRenderOutput {
     pub buffer: Buffer,
     pub panel_rects: BTreeMap<u32, Rect>,
+    pub panel_plot_areas: BTreeMap<u32, Rect>,
+    pub panel_x_domains: BTreeMap<u32, (f64, f64)>,
+    pub panel_y_domains: BTreeMap<u32, (f64, f64)>,
     pub panel_hits: Vec<(u32, HitRegion)>,
     pub chrome_hits: Vec<HitRegion>,
     pub total_content_height: u16,
@@ -160,6 +185,16 @@ pub fn layout_dashboard_grid(
 /// Render an entire dashboard (top bar + scrollable 24-column grid + bottom bar) purely.
 #[must_use]
 pub fn render_dashboard(input: &DashboardRenderInput<'_>) -> DashboardRenderOutput {
+    render_dashboard_view(input, &DashboardViewOptions::default())
+}
+
+/// Render an entire dashboard at any of the 4 spatial zoom levels (`Wall`, `Grid`, `Panel`, `Point`)
+/// with interactive table/Y-scale/geomap state and optional drag time-range highlight.
+#[must_use]
+pub fn render_dashboard_view(
+    input: &DashboardRenderInput<'_>,
+    opts: &DashboardViewOptions<'_>,
+) -> DashboardRenderOutput {
     let area = Rect::new(0, 0, input.size.width, input.size.height);
     let mut buffer = Buffer::empty(area);
     let theme = input.theme;
@@ -172,6 +207,9 @@ pub fn render_dashboard(input: &DashboardRenderInput<'_>) -> DashboardRenderOutp
     fill_rect(&mut buffer, area, " ", night_style);
 
     let mut panel_rects = BTreeMap::new();
+    let mut panel_plot_areas = BTreeMap::new();
+    let mut panel_x_domains = BTreeMap::new();
+    let mut panel_y_domains = BTreeMap::new();
     let mut panel_hits = Vec::new();
     let mut chrome_hits = Vec::new();
 
@@ -179,6 +217,9 @@ pub fn render_dashboard(input: &DashboardRenderInput<'_>) -> DashboardRenderOutp
         return DashboardRenderOutput {
             buffer,
             panel_rects,
+            panel_plot_areas,
+            panel_x_domains,
+            panel_y_domains,
             panel_hits,
             chrome_hits,
             total_content_height: 0,
@@ -199,11 +240,135 @@ pub fn render_dashboard(input: &DashboardRenderInput<'_>) -> DashboardRenderOutp
         paint_bottom_bar(input, &mut buffer, area.bottom().saturating_sub(1));
     }
 
-    let (slots, total_content_height) =
-        layout_dashboard_grid(&input.dashboard.panels, area.width, input.collapsed_rows);
+    if grid_h == 0 {
+        return DashboardRenderOutput {
+            buffer,
+            panel_rects,
+            panel_plot_areas,
+            panel_x_domains,
+            panel_y_domains,
+            panel_hits,
+            chrome_hits,
+            total_content_height: 0,
+        };
+    }
 
     let panel_map: BTreeMap<u32, &Panel> =
         input.dashboard.panels.iter().map(|p| (p.id, p)).collect();
+
+    // Spatial Zoom: Panel (full-screen focused panel) or Point (focused panel + raw inspector)
+    if matches!(opts.zoom, DashboardZoom::Panel | DashboardZoom::Point) {
+        let target_panel = input
+            .focused_panel
+            .and_then(|id| panel_map.get(&id).copied())
+            .filter(|p| p.panel_type != PanelType::Row)
+            .or_else(|| {
+                input
+                    .dashboard
+                    .panels
+                    .iter()
+                    .find(|p| p.panel_type != PanelType::Row)
+            });
+
+        if let Some(panel) = target_panel {
+            let (panel_h, inspector_rect) = if opts.zoom == DashboardZoom::Point && grid_h >= 10 {
+                let ph = ((u32::from(grid_h) * 60) / 100).max(5) as u16;
+                let iy = grid_top.saturating_add(ph).saturating_add(1);
+                let ih = grid_bottom.saturating_sub(iy);
+                (ph, Some(Rect::new(0, iy, area.width, ih)))
+            } else {
+                (grid_h, None)
+            };
+
+            let screen_rect = Rect::new(0, grid_top, area.width, panel_h);
+            let out = render_single_slot(input, opts, panel, screen_rect, 0, screen_rect.height);
+            blit_sliced(&out.buffer, 0, &mut buffer, screen_rect);
+            record_panel_output(
+                panel.id,
+                screen_rect,
+                0,
+                &out,
+                &mut panel_rects,
+                &mut panel_plot_areas,
+                &mut panel_x_domains,
+                &mut panel_y_domains,
+                &mut panel_hits,
+            );
+            if let Some((dpid, x0, x1)) = opts.drag_selection
+                && dpid == panel.id
+                && let Some(&pa) = panel_plot_areas.get(&panel.id)
+            {
+                paint_drag_band(&mut buffer, pa, x0, x1, theme);
+            }
+            if let Some(irec) = inspector_rect {
+                let frames = input
+                    .frames_by_panel
+                    .get(&panel.id)
+                    .map_or(&[][..], Vec::as_slice);
+                paint_point_inspector(&mut buffer, irec, panel, frames, input, theme);
+            }
+        }
+
+        return DashboardRenderOutput {
+            buffer,
+            panel_rects,
+            panel_plot_areas,
+            panel_x_domains,
+            panel_y_domains,
+            panel_hits,
+            chrome_hits,
+            total_content_height: grid_h,
+        };
+    }
+
+    // Spatial Zoom: Wall (every non-row panel as a compact 1-line strip)
+    if opts.zoom == DashboardZoom::Wall {
+        let non_rows: Vec<&Panel> = input
+            .dashboard
+            .panels
+            .iter()
+            .filter(|p| p.panel_type != PanelType::Row)
+            .collect();
+        let total_content_height = (non_rows.len() as u16).saturating_mul(2);
+        let view_top = input.scroll_y;
+        let view_bot = input.scroll_y.saturating_add(grid_h);
+
+        for (idx, panel) in non_rows.iter().enumerate() {
+            let virt_y = (idx as u16).saturating_mul(2);
+            if virt_y < view_top || virt_y >= view_bot {
+                continue;
+            }
+            let sy = grid_top.saturating_add(virt_y.saturating_sub(view_top));
+            let screen_rect = Rect::new(0, sy, area.width, 1);
+            let out = render_single_slot(input, opts, panel, screen_rect, 0, 1);
+            blit_sliced(&out.buffer, 0, &mut buffer, screen_rect);
+            record_panel_output(
+                panel.id,
+                screen_rect,
+                0,
+                &out,
+                &mut panel_rects,
+                &mut panel_plot_areas,
+                &mut panel_x_domains,
+                &mut panel_y_domains,
+                &mut panel_hits,
+            );
+        }
+        return DashboardRenderOutput {
+            buffer,
+            panel_rects,
+            panel_plot_areas,
+            panel_x_domains,
+            panel_y_domains,
+            panel_hits,
+            chrome_hits,
+            total_content_height,
+        };
+    }
+
+    // Spatial Zoom: Grid (default 24-column Grafana layout)
+    let (slots, total_content_height) =
+        layout_dashboard_grid(&input.dashboard.panels, area.width, input.collapsed_rows);
 
     for slot in slots {
         let Some(&panel) = panel_map.get(&slot.panel_id) else {
@@ -228,95 +393,297 @@ pub fn render_dashboard(input: &DashboardRenderInput<'_>) -> DashboardRenderOutp
 
         let screen_y = grid_top.saturating_add(vis_top.saturating_sub(view_top));
         let screen_rect = Rect::new(slot.rect.x, screen_y, slot.rect.width, vis_h);
-        let frames = input
-            .frames_by_panel
-            .get(&panel.id)
-            .map_or(&[][..], Vec::as_slice);
-        let err = input.errors_by_panel.get(&panel.id).map(String::as_str);
-
-        let local_hover = input.hover_pos.and_then(|(hx, hy)| {
-            if hx >= screen_rect.left()
-                && hx < screen_rect.right()
-                && hy >= screen_rect.top()
-                && hy < screen_rect.bottom()
-            {
-                Some((
-                    hx.saturating_sub(screen_rect.left()),
-                    hy.saturating_sub(screen_rect.top()),
-                ))
-            } else {
-                None
-            }
-        });
-
-        let mut panel_clone = panel.clone();
-        if panel_clone.panel_type == PanelType::Row {
-            panel_clone.collapsed = input.collapsed_rows.contains(&panel.id);
-        }
-
-        let ctx = RenderContext {
-            panel_id: None,
-            time_range: Some(input.time_range),
-            now_ms: Some(input.now_ms),
-            data_updated_ms: input.data_updated_ms,
-            stream_mode: input.stream_mode,
-            focused: input.focused_panel == Some(panel.id),
-            marked: input.marked_panels.contains(&panel.id),
-            error: err,
-            crosshair_time_ms: input.crosshair_time_ms,
-            hover_pos: local_hover,
-            hidden_series: input.hidden_series_by_panel.get(&panel.id),
-            isolated_series: input
-                .isolated_series_by_panel
-                .get(&panel.id)
-                .map(String::as_str),
-            annotations: &input.dashboard.annotations,
-            ..RenderContext::default()
-        };
-
-        let out: PanelRenderOutput = dispatch_panel(&PanelRenderInput {
-            panel: &panel_clone,
-            frames,
-            theme,
-            size: Size::new(slot.rect.width, slot.rect.height),
-            context: ctx,
-        });
-
-        // Blit the visible vertical slice of `out.buffer` into `buffer`.
         let src_y_offset = vis_top.saturating_sub(virt_top);
-        blit_sliced(&out.buffer, src_y_offset, &mut buffer, screen_rect);
-        panel_rects.insert(panel.id, screen_rect);
+        let out = render_single_slot(
+            input,
+            opts,
+            panel,
+            screen_rect,
+            src_y_offset,
+            slot.rect.height,
+        );
 
-        for hr in out.hit_regions {
-            if hr.rect.bottom() <= src_y_offset {
-                continue;
-            }
-            let local_top = hr.rect.top().saturating_sub(src_y_offset);
-            let local_bot = hr.rect.bottom().saturating_sub(src_y_offset).min(vis_h);
-            if local_bot <= local_top {
-                continue;
-            }
-            let clipped = HitRegion {
-                rect: Rect::new(
-                    screen_rect.x.saturating_add(hr.rect.x),
-                    screen_rect.y.saturating_add(local_top),
-                    hr.rect
-                        .width
-                        .min(screen_rect.width.saturating_sub(hr.rect.x)),
-                    local_bot.saturating_sub(local_top),
-                ),
-                kind: hr.kind,
-            };
-            panel_hits.push((panel.id, clipped));
+        blit_sliced(&out.buffer, src_y_offset, &mut buffer, screen_rect);
+        record_panel_output(
+            panel.id,
+            screen_rect,
+            src_y_offset,
+            &out,
+            &mut panel_rects,
+            &mut panel_plot_areas,
+            &mut panel_x_domains,
+            &mut panel_y_domains,
+            &mut panel_hits,
+        );
+
+        if let Some((dpid, x0, x1)) = opts.drag_selection
+            && dpid == panel.id
+            && let Some(&pa) = panel_plot_areas.get(&panel.id)
+        {
+            paint_drag_band(&mut buffer, pa, x0, x1, theme);
         }
     }
 
     DashboardRenderOutput {
         buffer,
         panel_rects,
+        panel_plot_areas,
+        panel_x_domains,
+        panel_y_domains,
         panel_hits,
         chrome_hits,
         total_content_height,
+    }
+}
+
+fn render_single_slot(
+    input: &DashboardRenderInput<'_>,
+    opts: &DashboardViewOptions<'_>,
+    panel: &Panel,
+    screen_rect: Rect,
+    src_y_offset: u16,
+    full_height: u16,
+) -> PanelRenderOutput {
+    let frames = input
+        .frames_by_panel
+        .get(&panel.id)
+        .map_or(&[][..], Vec::as_slice);
+    let err = input.errors_by_panel.get(&panel.id).map(String::as_str);
+
+    let local_hover = input.hover_pos.and_then(|(hx, hy)| {
+        if hx >= screen_rect.left()
+            && hx < screen_rect.right()
+            && hy >= screen_rect.top()
+            && hy < screen_rect.bottom()
+        {
+            Some((
+                hx.saturating_sub(screen_rect.left()),
+                hy.saturating_sub(screen_rect.top())
+                    .saturating_add(src_y_offset),
+            ))
+        } else {
+            None
+        }
+    });
+
+    let mut panel_clone = panel.clone();
+    if panel_clone.panel_type == PanelType::Row {
+        panel_clone.collapsed = input.collapsed_rows.contains(&panel.id);
+    }
+
+    let ctx = RenderContext {
+        panel_id: None,
+        time_range: Some(input.time_range),
+        now_ms: Some(input.now_ms),
+        data_updated_ms: input.data_updated_ms,
+        stream_mode: input.stream_mode,
+        focused: input.focused_panel == Some(panel.id),
+        marked: input.marked_panels.contains(&panel.id),
+        error: err,
+        crosshair_time_ms: input.crosshair_time_ms,
+        hover_pos: local_hover,
+        hidden_series: input.hidden_series_by_panel.get(&panel.id),
+        isolated_series: input
+            .isolated_series_by_panel
+            .get(&panel.id)
+            .map(String::as_str),
+        y_scale_override: opts.y_scales.and_then(|m| m.get(&panel.id).copied()),
+        annotations: &input.dashboard.annotations,
+        table_state: opts.table_states.and_then(|m| m.get(&panel.id)),
+        geo_viewport: opts.geo_viewports.and_then(|m| m.get(&panel.id).copied()),
+        ..RenderContext::default()
+    };
+
+    dispatch_panel(&PanelRenderInput {
+        panel: &panel_clone,
+        frames,
+        theme: input.theme,
+        size: Size::new(screen_rect.width, full_height),
+        context: ctx,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record_panel_output(
+    panel_id: u32,
+    screen_rect: Rect,
+    src_y_offset: u16,
+    out: &PanelRenderOutput,
+    panel_rects: &mut BTreeMap<u32, Rect>,
+    panel_plot_areas: &mut BTreeMap<u32, Rect>,
+    panel_x_domains: &mut BTreeMap<u32, (f64, f64)>,
+    panel_y_domains: &mut BTreeMap<u32, (f64, f64)>,
+    panel_hits: &mut Vec<(u32, HitRegion)>,
+) {
+    let vis_h = screen_rect.height;
+    panel_rects.insert(panel_id, screen_rect);
+    if let Some(pa) = out.plot_area
+        && pa.bottom() > src_y_offset
+    {
+        let local_top = pa.top().saturating_sub(src_y_offset);
+        let local_bot = pa.bottom().saturating_sub(src_y_offset).min(vis_h);
+        if local_bot > local_top {
+            panel_plot_areas.insert(
+                panel_id,
+                Rect::new(
+                    screen_rect.x.saturating_add(pa.x),
+                    screen_rect.y.saturating_add(local_top),
+                    pa.width.min(screen_rect.width.saturating_sub(pa.x)),
+                    local_bot.saturating_sub(local_top),
+                ),
+            );
+        }
+    }
+    if let Some(xd) = out.x_domain {
+        panel_x_domains.insert(panel_id, xd);
+    }
+    if let Some(yd) = out.y_domain {
+        panel_y_domains.insert(panel_id, yd);
+    }
+
+    for hr in &out.hit_regions {
+        if hr.rect.bottom() <= src_y_offset {
+            continue;
+        }
+        let local_top = hr.rect.top().saturating_sub(src_y_offset);
+        let local_bot = hr.rect.bottom().saturating_sub(src_y_offset).min(vis_h);
+        if local_bot <= local_top {
+            continue;
+        }
+        let clipped = HitRegion {
+            rect: Rect::new(
+                screen_rect.x.saturating_add(hr.rect.x),
+                screen_rect.y.saturating_add(local_top),
+                hr.rect
+                    .width
+                    .min(screen_rect.width.saturating_sub(hr.rect.x)),
+                local_bot.saturating_sub(local_top),
+            ),
+            kind: hr.kind.clone(),
+        };
+        panel_hits.push((panel_id, clipped));
+    }
+}
+
+fn paint_drag_band(buf: &mut Buffer, plot_area: Rect, x0: u16, x1: u16, theme: &Theme) {
+    let lo = x0.min(x1).max(plot_area.left());
+    let hi = x0.max(x1).min(plot_area.right().saturating_sub(1));
+    if hi <= lo {
+        return;
+    }
+    let band_bg = theme.adapt_rgb(theme.ice_rgb.lerp(theme.ember_rgb, 0.22));
+    for y in plot_area.top()..plot_area.bottom() {
+        for x in lo..=hi {
+            if let Some(cell) = buf.cell_mut((x, y)) {
+                if theme.is_no_color() {
+                    cell.set_style(cell.style().add_modifier(Modifier::REVERSED));
+                } else {
+                    cell.set_bg(band_bg);
+                }
+            }
+        }
+    }
+    for y in plot_area.top()..plot_area.bottom() {
+        set_cell(buf, lo, y, "│", theme.ember_style());
+        set_cell(buf, hi, y, "│", theme.ember_style());
+    }
+}
+
+fn paint_point_inspector(
+    buf: &mut Buffer,
+    area: Rect,
+    panel: &Panel,
+    frames: &[DataFrame],
+    input: &DashboardRenderInput<'_>,
+    theme: &Theme,
+) {
+    if area.width < 12 || area.height < 2 {
+        return;
+    }
+    fill_rect(buf, area, " ", theme.panel_surface_style());
+    let mut y = area.y;
+    let query = panel
+        .targets
+        .first()
+        .and_then(|t| t.expr.as_deref())
+        .unwrap_or("—");
+    let ts_ms = input.crosshair_time_ms.unwrap_or(input.time_range.to_ms);
+    let ts_str = UtcDateTime::from_epoch_ms(ts_ms).format_iso_seconds();
+    let header = format!(
+        " Point Inspector · p{} ({}) · @ {ts_str} · query: {query}",
+        panel.id,
+        panel.panel_type.as_str()
+    );
+    write_text(buf, area.x, y, area.width, &header, theme.ember_style());
+    y = y.saturating_add(1);
+    if y >= area.bottom() {
+        return;
+    }
+    for x in area.left()..area.right() {
+        set_cell(buf, x, y, "─", theme.ridge_style());
+    }
+    y = y.saturating_add(1);
+
+    let unit = panel.field_config.defaults.unit.as_deref();
+    let decimals = panel.field_config.defaults.decimals;
+
+    for frame in frames {
+        let time_field = frame.first_time_field();
+        let row_idx = time_field
+            .and_then(|tf| {
+                let mut best: Option<(usize, i64)> = None;
+                for r in 0..tf.len() {
+                    if let Some(t) = tf.as_time(r) {
+                        let d = (t - ts_ms).abs();
+                        if best.is_none_or(|(_, bd)| d < bd) {
+                            best = Some((r, d));
+                        }
+                    }
+                }
+                best.map(|(r, _)| r)
+            })
+            .unwrap_or_else(|| frame.row_count().saturating_sub(1));
+
+        for field in &frame.fields {
+            if y >= area.bottom() {
+                return;
+            }
+            if field.kind() == FieldKind::Time {
+                continue;
+            }
+            let val_s = match field.kind() {
+                FieldKind::Number => field.as_f64(row_idx).map_or_else(
+                    || "null".to_owned(),
+                    |v| format_value(v, unit, decimals).text,
+                ),
+                FieldKind::String => field.as_str(row_idx).unwrap_or("null").to_owned(),
+                FieldKind::Boolean => field.as_f64(row_idx).map_or_else(
+                    || "null".to_owned(),
+                    |v| if v != 0.0 { "true" } else { "false" }.to_owned(),
+                ),
+                FieldKind::Time => String::new(),
+            };
+            let labels_s = if field.labels.is_empty() {
+                String::new()
+            } else {
+                let pairs: Vec<String> = field
+                    .labels
+                    .iter()
+                    .map(|(k, v)| format!("{k}={v}"))
+                    .collect();
+                format!("  {{{}}}", pairs.join(", "))
+            };
+            let line = format!("  {:<22} {:>14}{labels_s}", field.name, val_s);
+            write_text(
+                buf,
+                area.x,
+                y,
+                area.width,
+                &line,
+                theme.panel_surface_style(),
+            );
+            y = y.saturating_add(1);
+        }
     }
 }
 

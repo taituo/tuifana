@@ -137,7 +137,16 @@ pub fn render_table(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
             );
             let mode = parse_cell_mode(&cfg);
             let (min_v, max_v) = compute_col_bounds(field, &cfg);
-            let (width, min_width) = estimate_col_widths(&name, field, &cfg, mode);
+            let (mut width, mut min_width) = estimate_col_widths(&name, field, &cfg, mode);
+            if let Some(custom_w) = input
+                .context
+                .table_state
+                .and_then(|v| v.col_widths.get(&idx).copied())
+            {
+                let clamped = custom_w.clamp(4, 48);
+                width = clamped;
+                min_width = clamped;
+            }
             TableCol {
                 index: idx,
                 name,
@@ -268,6 +277,13 @@ pub fn render_table(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
                 column_index: ci,
                 column_name: col.name.clone(),
             },
+        });
+        let edge_x = cx
+            .saturating_add(col.width)
+            .min(body.right().saturating_sub(1));
+        hit_regions.push(HitRegion {
+            rect: Rect::new(edge_x, body.y, 1, 1),
+            kind: HitKind::TableColEdge { column_index: ci },
         });
         cx = cx.saturating_add(col.width).saturating_add(col_sep);
     }

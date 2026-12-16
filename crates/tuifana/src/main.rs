@@ -1,10 +1,13 @@
-//! `tuifana` — terminal-native Grafana dashboard viewer CLI.
+//! `tuifana` — terminal-native Grafana dashboard viewer CLI and interactive TUI.
+
+mod tui;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use ratatui::layout::Size;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use tuifana_core::SessionState;
 use tuifana_frame::{encode_grafana_ds_query_response, parse_recorded_frames_json};
 use tuifana_model::{PanelType, TimeRange, parse_dashboard_json};
 use tuifana_render::{
@@ -28,6 +31,21 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
+    /// Launch the interactive mouse-and-keyboard terminal UI.
+    Tui {
+        /// Dashboard JSON path or "demo" for the built-in 14-panel showcase.
+        #[arg(long, default_value = "demo")]
+        dashboard: String,
+        /// Optional recorded query-response JSON file for local dashboard files.
+        #[arg(long)]
+        frames: Option<PathBuf>,
+        /// Theme name: kaamos, paper, or mono.
+        #[arg(long, default_value = "kaamos")]
+        theme: String,
+        /// Color capability override: auto, truecolor, 256, 16, or none.
+        #[arg(long, default_value = "auto")]
+        color_mode: String,
+    },
     /// Render one panel frame to stdout and exit.
     Render {
         /// Dashboard JSON path or "demo" for the built-in deterministic dashboard.
@@ -119,6 +137,12 @@ fn main() {
 
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
+        Commands::Tui {
+            dashboard,
+            frames,
+            theme,
+            color_mode,
+        } => cmd_tui(&dashboard, frames.as_deref(), &theme, &color_mode),
         Commands::Render {
             dashboard,
             frames,
@@ -171,6 +195,59 @@ struct RenderCmdArgs<'a> {
     format: RenderFormat,
     color_mode: &'a str,
     focused: bool,
+}
+
+fn cmd_tui(
+    dashboard_arg: &str,
+    frames_path: Option<&std::path::Path>,
+    theme_arg: &str,
+    color_mode_arg: &str,
+) -> Result<(), String> {
+    let theme_name = ThemeName::parse(theme_arg)
+        .ok_or_else(|| format!("unknown theme '{theme_arg}' (expected kaamos, paper, or mono)"))?;
+    let color_mode = resolve_color_mode(color_mode_arg, theme_name)?;
+
+    let (mut dash, mut range, is_demo) = if dashboard_arg == "demo" {
+        (demo_dashboard(), demo_time_range(), true)
+    } else {
+        let path = PathBuf::from(dashboard_arg);
+        let raw = std::fs::read_to_string(&path)
+            .map_err(|e| format!("failed to read '{}': {e}", path.display()))?;
+        let d = parse_dashboard_json(&raw)
+            .map_err(|e| format!("failed to parse '{}': {e}", path.display()))?;
+        let r = d.time.resolve(DEMO_NOW_MS);
+        (d, r, false)
+    };
+
+    let mut panel_frames = BTreeMap::new();
+    if let Some(fpath) = frames_path {
+        let raw = std::fs::read_to_string(fpath)
+            .map_err(|e| format!("failed to read frames '{}': {e}", fpath.display()))?;
+        let rec = parse_recorded_frames_json(&raw)
+            .map_err(|e| format!("failed to parse frames '{}': {e}", fpath.display()))?;
+        if let Some(tr) = rec.time_range {
+            range = tr;
+        }
+        if !rec.annotations.is_empty() {
+            dash.annotations = rec.annotations.clone();
+        }
+        for p in &dash.panels {
+            if p.panel_type != PanelType::Row && p.panel_type != PanelType::Text {
+                let pf = rec.frames_for_panel(p.id);
+                if !pf.is_empty() {
+                    panel_frames.insert(p.id, pf);
+                }
+            }
+        }
+    } else if is_demo {
+        for p in &dash.panels {
+            panel_frames.insert(p.id, query_demo_panel(p, range));
+        }
+    }
+
+    let mut session = SessionState::new(dash, range);
+    session.panel_frames = panel_frames;
+    tui::run_tui(session, theme_name, color_mode)
 }
 
 fn cmd_demo(

@@ -17,7 +17,8 @@ pub mod text;
 pub mod theme;
 
 pub use dashboard::{
-    DashboardRenderInput, DashboardRenderOutput, PanelSlot, layout_dashboard_grid, render_dashboard,
+    DashboardRenderInput, DashboardRenderOutput, DashboardViewOptions, DashboardZoom, PanelSlot,
+    layout_dashboard_grid, render_dashboard, render_dashboard_view,
 };
 pub use output::{
     GeoViewport, HitKind, HitRegion, PanelRenderInput, PanelRenderOutput, RenderContext, SizeClass,

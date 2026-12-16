@@ -4,7 +4,7 @@ use crate::theme::{ColorMode, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Rect, Size};
 use ratatui::style::{Color, Modifier};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use tuifana_frame::DataFrame;
 use tuifana_model::{Annotation, Panel, TimeRange};
 
@@ -81,6 +81,8 @@ pub struct TableViewState {
     pub sort_col: Option<usize>,
     pub sort_desc: bool,
     pub filter: Option<String>,
+    /// User-resized explicit column widths (column index -> width in cells).
+    pub col_widths: BTreeMap<usize, u16>,
 }
 
 /// Optional viewport state for geomap panels.
@@ -201,6 +203,9 @@ pub enum HitKind {
     TableHeader {
         column_index: usize,
         column_name: String,
+    },
+    TableColEdge {
+        column_index: usize,
     },
     TableCell {
         row_index: usize,

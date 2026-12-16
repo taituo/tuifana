@@ -50,19 +50,25 @@ TUIFANA is under active milestone-by-milestone development. See [docs/STATUS.md]
 | Dashboard JSON parser (`tuifana-model`) | Working | Classic Grafana schema and v2 schema, fieldConfig, overrides, thresholds, mappings, units, variable interpolation. `--dashboard FILE` renders titles, units, and layout; panels show `No data` until M3 live data sources land |
 | Data frames & min-max downsampling (`tuifana-frame`) | Working | Columnar frames, calcs, spike-preserving min-max bucketing, gap preservation |
 | M1 core panels (14/14 complete) | Working | All 14 M1 panel types: `timeseries`/`graph`, `row`, `stat`, `gauge`, `bargauge`, `state-timeline`, `status-history`, `table`/`table-old`, `piechart`, `barchart`, `text`, `heatmap`, `histogram`, `geomap` (plus honest fallback table for unknown/M6 types) |
-| `tuifana render` & `tuifana demo` CLI | Working | Renders one panel or the full demo dashboard in ANSI, plain text, or exact unretouched SVG (`--format svg`) |
-| Interactive TUI (full mouse + keyboard, 4 zoom levels, crosshair, tooltips) | Not yet | Scheduled in M2 |
-| Agent slice (Unix socket, `tuifana mcp`, cherry-picked views, `tuifana pop`) | Not yet | Scheduled in M2.5 |
-| Attention engine (`tuifana-attend`, TOML rules, local BM25, `tuifana hook`) | Not yet | Scheduled after M2.5 |
-| Real data (direct Prometheus / VictoriaMetrics, Grafana HTTP & Live, SQLite WAL) | Not yet | Scheduled in M3 |
-| Lenses (`overlay`, `stack`, `split`, `shift`, `diff`) & Prometheus query endpoint | Not yet | Scheduled in M4 |
-| Remaining panels (`logs`, `alertlist`, etc.), `tuifana doctor`, benchmarks | Not yet | Scheduled in M6 |
+| `tuifana render` & `tuifana demo` CLI | Working | Renders one panel or the full demo dashboard in ANSI, plain text, or exact unretouched SVG (`--format svg`), including `--frames` recorded responses |
+| Interactive TUI (`tuifana tui`, M2) | Working | Full mouse & keyboard interaction (focus, row fold, legend isolate/toggle, shared crosshair & tooltip, drag time select, wheel zoom, shift-wheel pan, double-click zoom out & fullscreen, table sort & column resize) + clean exit/panic/signal terminal restoration, tested via real PTY byte sequences |
+| herdr integration & unified backend (M2.4) | Planned | herdr live source (`tuifana herd`), `herdr-plugin.toml`, opt-in pane metadata, `tuifana listen`, headless `tuifana serve` |
+| Work (`tuifana work`, M2.45) & Session insight (M2.46) | Planned | Standalone work table, safe read-only git facts, notes board, custom classes, auto pages, multi-machine SSH forwarding, opt-in session insight |
+| Agent slice (Unix socket, `tuifana mcp`, `tuifana pop`, M2.5) | Planned | `0600` Unix socket, MCP stdio tools, cherry-picked views, `tuifana pop` |
+| Attention engine, hooks, before-and-after, `tuifana-classify` | Planned | TOML rules, local BM25, `tuifana hook` (Claude Code, Codex, Antigravity CLI, Kiro V3, OpenCode), classifier providers |
+| Real data & PromQL query API (M3) | Planned | Direct Prometheus / VictoriaMetrics first, then Grafana HTTP & Live, SQLite WAL, read-only Prometheus-compatible query endpoint |
+| Lenses (`overlay`, `stack`, `split`, `shift`, `diff`, M4) | Planned | Multi-dashboard panel comparison lenses |
+| Remaining panels (`logs`, `alertlist`, etc.), `tuifana doctor`, benchmarks | Planned | Scheduled in M6 |
 
 ## Quick start
 
 Requires Rust 1.85 or newer.
 
 ```sh
+# Launch the interactive mouse-and-keyboard TUI on demo data or recorded frames
+cargo run -- tui --dashboard demo
+cargo run -- tui --dashboard examples/incident-room.json --frames compare/fixtures/incident-room.frames.json
+
 # Render the built-in deterministic demo timeseries panel in Kaamos TrueColor
 cargo run -- render --width 80 --height 24 --focused
 
