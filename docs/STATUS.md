@@ -40,7 +40,12 @@
   - `tuifana tui` (`crates/tuifana/src/tui.rs`) using `crossterm` raw mode, alternate screen, SGR mouse capture, and `TerminalGuard` + `signal-hook` (`SIGINT`/`SIGTERM`) + panic hook restoring terminal modes cleanly.
   - Bottom bar lists only active working keys in interactive mode and remains omitted on static `tuifana demo`.
   - Real Linux PTY integration test (`crates/tuifana/tests/pty_interaction.rs`) driving real SGR mouse and key byte sequences and verifying `termios` (`ICANON`, `ECHO`) & escape-sequence restoration on both `'q'` exit and `SIGTERM`.
-- [ ] **M2.4 herdr integration and unified backend** — planned.
+- [x] **M2.4 herdr integration and unified backend** — complete.
+  - Unified SQLite WAL metrics ring-buffer store (`tuifana-store::metrics`): `WITHOUT ROWID`, batched transactions, 10x/100x summary tiers, configurable retention & byte budget, multi-source unified querying, and offline replay.
+  - Listener API (`tuifana-source::listener`, `tuifana listen`, headless `tuifana serve`): JSON lines and Influx line protocol over `0600` Unix socket, plus optional `127.0.0.1` HTTP with constant-time bearer token accepting JSONL, Influx LP, pure-Rust Snappy+protobuf Prometheus remote write, and OTLP JSON metrics; strict body/series/label limits and counted drops.
+  - Live `herdr` protocol-22 data source (`tuifana-source::herdr`), original [examples/herd.json](../examples/herd.json), and zero-setup `tuifana herd` (`--socket`, `--hide-names`, `--demo`, `--once`): `session.snapshot` + `events.subscribe` strictly structural/agent-status only (never reads pane text, prompts, or keystrokes), backoff reconnect + fresh snapshot after gaps, exact time-in-state accounting.
+  - `herdr` plugin manifest at [herdr-plugin.toml](../herdr-plugin.toml) (`herd-tab`, `herd-popup`, `panel-split` panes and `open`/`pop`/`pin` actions).
+  - Opt-in `pane.report_metadata` publisher (`tuifana-source::herdr_publish`, `--publish-herdr-metadata` on `tuifana serve`): off by default (`enabled: false`), strictly the only write path to herdr, source-tagged with TTL and per-pane rate limiting.
 - [ ] **M2.45 Work (`tuifana work`: table, safe git facts, notes, custom classes, auto pages, multi-machine)** — planned.
 - [ ] **M2.46 Session insight & live sidetrack detector (on wadachi)** — planned.
 - [ ] **M2.5 Agent slice (Unix socket, `tuifana mcp`, cherry-picked views, `tuifana pop`)** — planned.
@@ -63,4 +68,24 @@ cargo clippy --all-targets -- -D warnings: exit 0
 fresh clone (target/repro, separate CARGO_TARGET_DIR):
   cargo test: 75/75 passed (0 failed)
   pty_interaction (20 consecutive runs): 20/20 passed (0 failed)
+```
+
+### M2.4 Gate (herdr integration, unified SQLite WAL backend, listener, and fresh-clone verification)
+
+```text
+cargo fmt --check: exit 0
+cargo clippy --all-targets -- -D warnings: exit 0
+fresh clone (target/repro, separate CARGO_TARGET_DIR):
+  cargo test: 90/90 passed (0 failed)
+M2.4 measured numbers on this host:
+  fake-herdr 24h replay (86,400,000 ms): exact 0 ms drift across all agents and workspaces
+  disk SQLite WAL ingest (release, 10k-sample batches):
+    pre-resolved raw batch (200,000 samples): 1,091,619 samples/sec (183.2 ms)
+    full IngestSample batch (100,000 samples): 793,501 samples/sec (126.0 ms)
+  disk SQLite WAL ingest (debug, 10k-sample batches):
+    pre-resolved raw batch (200,000 samples): 354,934 samples/sec (563.5 ms)
+    full IngestSample batch (100,000 samples): 233,614 samples/sec (428.1 ms)
+  SIGKILL (kill -9) durability during live tuifana listen (1 sample / 10 ms):
+    debug: 141 ms lost window (125/139 persisted); release: 142 ms lost window (125/139 persisted) — gate <= 1,000 ms
+    post-restart ingest against same WAL DB: 10/10 new samples persisted alongside all pre-crash samples
 ```
