@@ -972,6 +972,120 @@ pub fn demo_histogram_frames() -> Vec<DataFrame> {
     vec![df]
 }
 
+/// Build the demo `geomap` panel (global edge POP latency with clustering).
+#[must_use]
+pub fn demo_geomap_panel() -> Panel {
+    let mut panel = Panel::new(13, "Global Edge POP Latency", PanelType::Geomap);
+    panel.grid_pos = GridPos {
+        x: 0,
+        y: 49,
+        w: 24,
+        h: 10,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:edge_pop_geo".to_owned()),
+        legend_format: None,
+        interval: None,
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:edge_pop_geo"}),
+    }];
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            unit: Some("ms".to_owned()),
+            decimals: Some(0),
+            thresholds: ThresholdsConfig {
+                mode: ThresholdMode::Absolute,
+                steps: vec![
+                    ThresholdStep {
+                        value: None,
+                        color: "green".to_owned(),
+                    },
+                    ThresholdStep {
+                        value: Some(65.0),
+                        color: "yellow".to_owned(),
+                    },
+                    ThresholdStep {
+                        value: Some(110.0),
+                        color: "red".to_owned(),
+                    },
+                ],
+            },
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
+    };
+    panel.options = json!({
+        "view": { "lat": 20.0, "lon": 12.0, "zoom": 1.0 }
+    });
+    panel
+}
+
+/// Deterministic geo marker frame for `geomap` (9 global edge POPs including a tight EU cluster).
+#[must_use]
+pub fn demo_geomap_frames() -> Vec<DataFrame> {
+    let mut df = DataFrame::new("edge_pops");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::string(
+        "pop",
+        vec![
+            Some("HEL".to_owned()),
+            Some("STO".to_owned()),
+            Some("FRA".to_owned()),
+            Some("LON".to_owned()),
+            Some("IAD".to_owned()),
+            Some("SFO".to_owned()),
+            Some("GRU".to_owned()),
+            Some("TYO".to_owned()),
+            Some("SYD".to_owned()),
+        ],
+    ));
+    df.fields.push(Field::number(
+        "lat",
+        vec![
+            Some(60.17),
+            Some(59.33),
+            Some(50.11),
+            Some(51.51),
+            Some(38.95),
+            Some(37.77),
+            Some(-23.55),
+            Some(35.68),
+            Some(-33.87),
+        ],
+    ));
+    df.fields.push(Field::number(
+        "lon",
+        vec![
+            Some(24.94),
+            Some(18.07),
+            Some(8.68),
+            Some(-0.13),
+            Some(-77.45),
+            Some(-122.42),
+            Some(-46.63),
+            Some(139.69),
+            Some(151.21),
+        ],
+    ));
+    df.fields.push(Field::number(
+        "p95_ms",
+        vec![
+            Some(18.0),
+            Some(22.0),
+            Some(84.0),
+            Some(31.0),
+            Some(44.0),
+            Some(52.0),
+            Some(128.0),
+            Some(76.0),
+            Some(38.0),
+        ],
+    ));
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -1010,6 +1124,7 @@ pub fn demo_dashboard() -> Dashboard {
             demo_text_panel(),
             demo_heatmap_panel(),
             demo_histogram_panel(),
+            demo_geomap_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),
@@ -1037,6 +1152,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
         "demo:requests_by_service" => demo_barchart_frames(),
         "demo:latency_heatmap" => demo_heatmap_frames(range),
         "demo:payload_bytes" => demo_histogram_frames(),
+        "demo:edge_pop_geo" => demo_geomap_frames(),
         _ => demo_timeseries_frames(range),
     }
 }

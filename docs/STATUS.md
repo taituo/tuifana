@@ -7,34 +7,48 @@
   - Kaamos (polar night), Paper (light), and Mono themes with TrueColor -> ANSI 256 -> ANSI 16 -> NoColor adaptation and `NO_COLOR` support.
   - Pure `render_panel(PanelRenderInput) -> PanelRenderOutput` API returning `ratatui::Buffer`, panel-local `HitRegion`s, domains, and explicit notices with zero IO and zero clock reads.
   - Shared reusable chart modules under `tuifana-render::chart` (`PlotFrame`, `axes`, `strokes`, `legend`, `tooltip`).
-  - Consistent per-axis unit scaling (`format_axis_ticks_consistent`, tested across `ms`, `s`, `KiB`).
-  - Explicit overflow indicators (`+N`) whenever legend items or tooltip rows are omitted for space.
-  - Distinct dotted gridlines (`·`) vs threshold lines (`═` crit, `╍`/`━` warn) with non-overlapping threshold labels (`✖ 120 ms`, `▲ 80 ms`) verified never to cover series ink.
-  - Calm data-age formatting (`now`, `5s`, `2m`, `3h`, `2d`).
-  - Golden-test harness with 3 visually inspected goldens (`timeseries_full_80x24`, `timeseries_compact_44x10`, `timeseries_tiny_40x1`) plus series-ink preservation test.
-  - `tuifana render` CLI printing one ANSI or plain-text frame and exiting.
+  - Consistent per-axis unit scaling (`format_axis_ticks_consistent`, `format_values_auto` with 3-sig-fig neighbor disambiguation and `5.4K req/s` formatting).
   - Public repository scaffolding: `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CONTRIBUTING.md`, and Cargo package metadata.
-- [ ] **M1 Core panels** — not started. (Non-timeseries panel types currently render via the explicit fallback data table.)
-- [ ] **M2 Interaction** — not started.
-- [ ] **M3 Real data** — not started.
-- [ ] **M4 Lenses** — not started.
-- [ ] **M5 Agents** — not started.
-- [ ] **M6 Remaining panels, doctor, benchmarks, README** — not started.
+- [x] **M1 Core panels (14/14)** — complete.
+  - All 14 M1 panel types implemented purely and wired into `tuifana demo`:
+    1. `timeseries` / `graph` (braille lines/bars/points/steps, under-curve gradient fill, multi-series shared-cell alternation, stacking/percent, dual Y axes, log scale, distinct thresholds with ink-safe labels, annotations, legend)
+    2. `row` (collapsible section rules)
+    3. `stat` (3-size big digits `Large`/`Medium`/`Small`, sparklines, multi-series grid, percent change)
+    4. `gauge` (symmetric braille arc, separated threshold ring, sparse mono track, auto-fit big digits inside arc)
+    5. `bargauge` (`basic`/`gradient`/`lcd`, horizontal & vertical, eighth-block seamless track)
+    6. `state-timeline` (merged spans, fixed label column, deterministic per-state colors, tall bands)
+    7. `status-history` (discrete tiles with worst-severity downsampling, deterministic per-state colors, tall cells)
+    8. `table` / `table-old` (sort, filter, scroll, priority column fitting at narrow widths, cell modes `auto`/`color-text`/`color-background`/`gauge`/`sparkline`, sticky header, footer calcs, `+Nc` / `+N more rows`)
+    9. `piechart` (braille pie & donut with seams, centered donut total, auto-precision value+percent legend)
+    10. `barchart` (grouped/stacked/percent, vertical/horizontal, exact zero-line & tick alignment for positive and negative values, staggered narrow category labels)
+    11. `text` (markdown, plain, safe HTML reducer)
+    12. `heatmap` (half-block sequential aurora ramp, mono shade ramp, pre-bucketed & native, log Y, colour scale legend)
+    13. `histogram` (calculated & pre-bucketed, consistent X units, exact zero/tick alignment)
+    14. `geomap` (braille world coastlines from Natural Earth public-domain coordinates, pan/zoom viewport, value-sized/threshold-colored markers, spatial clustering with `◉N` count badges)
+  - Pure `buffer_to_svg` and `--format svg` on `tuifana render` and `tuifana demo`, tested for exact non-blank cell & hex color fidelity.
+  - Every panel covered by full, compact, tiny, and 7 edge-case goldens (`empty`, `one_point`, `nan`, `gap`, `huge`, `negative`, `error`).
+- [ ] **Steps C, D, E (Shop story demo, `examples/`, `compare/` kit, `docs/` Pages site)** — next.
+- [ ] **M2 Interaction (full mouse-first TUI + PTY byte-sequence tests)** — not started.
+- [ ] **M2.5 Agent slice (Unix socket, `tuifana mcp`, cherry-picked views, `tuifana pop`)** — not started.
+- [ ] **Attention engine, hooks, before-and-after check, and `tuifana-classify`** — not started.
+- [ ] **M3 Real data (Prometheus/VictoriaMetrics, Grafana HTTP & Live, SQLite WAL)** — not started.
+- [ ] **M4 Lenses & Prometheus-compatible query endpoint** — not started.
+- [ ] **M6 Remaining panels, `tuifana doctor`, benchmarks** — not started.
 
 ## Open questions
 
-- **Local Grafana integration rig (M3):** Automated test suites run against an in-process mock HTTP/WebSocket server so `cargo test` requires no external services or containers. A standalone container rig script will be provided for opt-in manual end-to-end testing against a live Grafana instance.
+- **Local Grafana integration rig (Step D / M3):** Automated test suites run against recorded fixtures and an in-process mock HTTP/WebSocket server so `cargo test` requires no external services or containers. Standalone container scripts bound to `127.0.0.1` are provided for opt-in manual capture and live verification.
 
 ## Verification log
 
-### M0 Gate + Public Repository Setup
+### M1 Gate (all 14 core panels complete)
 
 ```text
 cargo fmt --check: exit 0
-cargo clippy --all-targets -- -D warnings: Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.77s
-tuifana (tests/render_cli.rs): test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+cargo clippy --all-targets -- -D warnings: Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.16s
+tuifana (tests/render_cli.rs): test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 tuifana-frame (lib): test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-tuifana-model (lib): test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-tuifana-render (lib): test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-tuifana-render (tests/timeseries_goldens.rs): test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+tuifana-model (lib): test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+tuifana-render (lib): test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+tuifana-render (14 panel golden & regression suites): 26 passed; 0 failed (barchart 3, bargauge 1, gauge 2, geomap 1, heatmap 2, histogram 1, piechart 1, row 1, stat 1, state_timeline 1, status_history 2, table 2, text 1, timeseries 7)
 ```

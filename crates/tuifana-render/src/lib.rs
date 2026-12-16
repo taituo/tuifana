@@ -9,6 +9,7 @@ pub mod canvas;
 pub mod chart;
 pub mod chrome;
 pub mod dashboard;
+pub mod geodata;
 pub mod output;
 pub mod panels;
 pub mod svg;
