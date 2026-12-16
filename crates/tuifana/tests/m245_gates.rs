@@ -436,13 +436,14 @@ fn m245_gate_malicious_repo_fixture_executes_nothing_end_to_end() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Also verify `tuifana work --demo --once` renders cleanly standalone with zero Grafana.
+/// Verify `tuifana work --demo --once` at width 118 shows all priority columns
+/// (Class, ClsConf, Title, Agent, State, Wait, Diff, Branch, Machine) and drops empty columns first.
 #[test]
 fn tuifana_work_demo_renders_standalone_without_grafana() {
     let bin = env!("CARGO_BIN_EXE_tuifana");
     let out = Command::new(bin)
         .args([
-            "work", "--demo", "--once", "--format", "text", "--width", "140", "--height", "28",
+            "work", "--demo", "--once", "--format", "text", "--width", "118", "--height", "24",
         ])
         .output()
         .expect("run tuifana work --demo");
@@ -453,8 +454,155 @@ fn tuifana_work_demo_renders_standalone_without_grafana() {
     );
     let txt = String::from_utf8_lossy(&out.stdout);
     assert!(txt.contains("TUIFANA Work"));
-    assert!(txt.contains("Class Conf."));
-    assert!(txt.contains("Mitigate checkout 5xx"));
+    for col_hdr in [
+        "Class", "ClsConf", "Title", "Agent", "State", "Wait", "Diff", "Branch", "Machine",
+    ] {
+        assert!(
+            txt.contains(col_hdr),
+            "expected priority column '{col_hdr}' to fit at width 118:\n{txt}"
+        );
+    }
+    assert!(
+        txt.contains("+86/-21"),
+        "combined Diff column should render +86/-21:\n{txt}"
+    );
+    assert!(
+        txt.contains("fix/pool-cap"),
+        "Branch column should fit at width 118:\n{txt}"
+    );
     assert!(txt.contains("stale: gpu-box-2"));
     assert!(txt.contains("Notes Idea Board"));
+}
+
+/// Review fix (5): `tuifana work` automatically takes its rows from herdr agents and joins them
+/// with their safe read-only git worktree facts with NO `--scan-repo` needed.
+#[cfg(unix)]
+#[test]
+fn m245_work_auto_joins_herdr_agents_with_git_worktree_facts_without_scan_repo() {
+    use std::io::Write;
+    use std::os::unix::net::UnixListener;
+
+    let dir = unique_tmp_dir("work-auto-herdr");
+    let repo = dir.join("auto-repo");
+    let sock = dir.join("fake-herdr.sock");
+    let db_path = dir.join("work.db");
+    std::fs::create_dir_all(&repo).expect("mkdir repo");
+
+    fn git(dir: &Path, args: &[&str]) {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .env("GIT_AUTHOR_NAME", "Tester")
+            .env("GIT_AUTHOR_EMAIL", "tester@example.invalid")
+            .env("GIT_COMMITTER_NAME", "Tester")
+            .env("GIT_COMMITTER_EMAIL", "tester@example.invalid")
+            .args(args)
+            .output()
+            .expect("git");
+        assert!(out.status.success());
+    }
+    git(&repo, &["init", "-b", "feat/auto-herdr"]);
+    std::fs::write(repo.join("lib.rs"), "line1\nline2\n").expect("write");
+    git(&repo, &["add", "lib.rs"]);
+    git(&repo, &["commit", "-m", "init"]);
+    std::fs::write(repo.join("lib.rs"), "line1\nchanged\nadded1\n").expect("modify");
+
+    let listener = UnixListener::bind(&sock).expect("bind fake herdr");
+    let repo_str = repo.display().to_string();
+    let server = std::thread::spawn(move || {
+        if let Ok((stream, _)) = listener.accept() {
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut writer = stream;
+            let mut line = String::new();
+            let _ = reader.read_line(&mut line);
+            let req: serde_json::Value = serde_json::from_str(&line).expect("req json");
+            let resp = serde_json::json!({
+                "id": req["id"],
+                "result": {
+                    "type": "session_snapshot",
+                    "snapshot": {
+                        "version": "0.9.1",
+                        "protocol": 22,
+                        "workspaces": [{
+                            "workspace_id": "ws-auto",
+                            "number": 1,
+                            "label": "auto-ws",
+                            "focused": true,
+                            "pane_count": 1,
+                            "tab_count": 1,
+                            "active_tab_id": "tab-1",
+                            "agent_status": "working",
+                            "worktree": {
+                                "repo_key": "auto-repo",
+                                "repo_name": "auto-repo",
+                                "repo_root": repo_str,
+                                "checkout_path": repo_str,
+                                "is_linked_worktree": false
+                            }
+                        }],
+                        "tabs": [],
+                        "panes": [],
+                        "layouts": [],
+                        "agents": [{
+                            "terminal_id": "t-1",
+                            "agent": "claude",
+                            "agent_status": "working",
+                            "name": "Fix auto worktree join",
+                            "pane_id": "p-auto-1",
+                            "tab_id": "tab-1",
+                            "workspace_id": "ws-auto",
+                            "cwd": repo_str,
+                            "terminal_title": "claude: auto",
+                            "focused": true,
+                            "revision": 7,
+                            "state_change_seq": 2
+                        }]
+                    }
+                }
+            });
+            let _ = writer.write_all(format!("{resp}\n").as_bytes());
+            let _ = writer.flush();
+        }
+    });
+
+    let bin = env!("CARGO_BIN_EXE_tuifana");
+    let out = Command::new(bin)
+        .args([
+            "work",
+            "--db",
+            db_path.to_str().expect("db"),
+            "--herdr-socket",
+            sock.to_str().expect("sock"),
+            "--once",
+            "--format",
+            "text",
+            "--width",
+            "118",
+            "--height",
+            "20",
+        ])
+        .output()
+        .expect("run tuifana work");
+    let _ = server.join();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let txt = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        txt.contains("Fix auto worktree"),
+        "expected herdr agent row:\n{txt}"
+    );
+    assert!(txt.contains("claude"), "expected agent name:\n{txt}");
+    assert!(
+        txt.contains("feat/auto-herdr"),
+        "expected auto-joined git branch:\n{txt}"
+    );
+    assert!(
+        txt.contains("+2/-1"),
+        "expected auto-joined git diff (+2/-1):\n{txt}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -79,6 +79,14 @@ impl AgentStatus {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorktreeInfo {
     #[serde(default)]
+    pub checkout_path: String,
+    #[serde(default)]
+    pub repo_key: String,
+    #[serde(default)]
+    pub repo_name: String,
+    #[serde(default)]
+    pub repo_root: String,
+    #[serde(default)]
     pub path: String,
     #[serde(default)]
     pub label: String,
@@ -96,6 +104,30 @@ pub struct WorktreeInfo {
     pub open_workspace_id: Option<String>,
 }
 
+impl WorktreeInfo {
+    #[must_use]
+    pub fn effective_path(&self) -> &str {
+        if !self.checkout_path.is_empty() {
+            &self.checkout_path
+        } else if !self.path.is_empty() {
+            &self.path
+        } else {
+            &self.repo_root
+        }
+    }
+
+    #[must_use]
+    pub fn effective_label(&self) -> &str {
+        if !self.repo_name.is_empty() {
+            &self.repo_name
+        } else if !self.label.is_empty() {
+            &self.label
+        } else {
+            self.effective_path()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorkspaceInfo {
     pub workspace_id: String,
@@ -108,11 +140,15 @@ pub struct WorkspaceInfo {
     #[serde(default)]
     pub tab_count: u32,
     #[serde(default)]
+    pub active_tab_id: String,
+    #[serde(default)]
     pub focused: bool,
     #[serde(default)]
     pub agent_status: Option<AgentStatus>,
     #[serde(default)]
     pub worktree: Option<WorktreeInfo>,
+    #[serde(default)]
+    pub tokens: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -128,13 +164,19 @@ pub struct TabInfo {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PaneInfo {
     pub pane_id: String,
+    #[serde(default)]
+    pub terminal_id: String,
     pub workspace_id: String,
     #[serde(default)]
     pub tab_id: String,
     #[serde(default)]
-    pub label: String,
+    pub label: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
+    #[serde(default)]
+    pub terminal_title: Option<String>,
+    #[serde(default)]
+    pub terminal_title_stripped: Option<String>,
     #[serde(default)]
     pub agent: Option<String>,
     #[serde(default)]
@@ -144,21 +186,139 @@ pub struct PaneInfo {
     #[serde(default)]
     pub cwd: Option<String>,
     #[serde(default)]
+    pub foreground_cwd: Option<String>,
+    #[serde(default)]
     pub focused: bool,
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default)]
+    pub tokens: BTreeMap<String, String>,
+    #[serde(default)]
+    pub state_labels: BTreeMap<String, String>,
 }
 
+/// Canonical herdr protocol-22 `AgentInfo` record from `session.snapshot.agents`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AgentInfo {
+    #[serde(default)]
+    pub terminal_id: String,
+    #[serde(default)]
+    pub agent: Option<String>,
+    #[serde(default)]
+    pub display_agent: Option<String>,
+    pub agent_status: AgentStatus,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub terminal_title: Option<String>,
+    #[serde(default)]
+    pub terminal_title_stripped: Option<String>,
+    pub pane_id: String,
+    #[serde(default)]
+    pub tab_id: String,
+    pub workspace_id: String,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    #[serde(default)]
+    pub foreground_cwd: Option<String>,
+    #[serde(default)]
+    pub focused: bool,
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default)]
+    pub state_change_seq: u64,
+    #[serde(default)]
+    pub interactive_ready: bool,
+    #[serde(default)]
+    pub launch_pending: bool,
+    #[serde(default)]
+    pub screen_detection_skipped: bool,
+    #[serde(default)]
+    pub tokens: BTreeMap<String, String>,
+    #[serde(default)]
+    pub state_labels: BTreeMap<String, String>,
+}
+
+impl AgentInfo {
+    /// Best human-readable title/name for this agent pane (never panics, skips empties).
+    #[must_use]
+    pub fn display_label(&self) -> String {
+        for cand in [
+            self.title.as_deref(),
+            self.name.as_deref(),
+            self.terminal_title_stripped.as_deref(),
+            self.terminal_title.as_deref(),
+        ] {
+            if let Some(s) = cand
+                && !s.trim().is_empty()
+            {
+                return s.trim().to_owned();
+            }
+        }
+        self.pane_id.clone()
+    }
+
+    /// Best agent kind label (`display_agent` then `agent`).
+    #[must_use]
+    pub fn agent_kind(&self) -> Option<String> {
+        self.display_agent
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| self.agent.as_deref().filter(|s| !s.trim().is_empty()))
+            .map(|s| s.trim().to_owned())
+    }
+
+    /// Best working directory for safe read-only git inspection (`foreground_cwd` then `cwd`).
+    #[must_use]
+    pub fn effective_cwd(&self) -> Option<&str> {
+        self.foreground_cwd
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| self.cwd.as_deref().filter(|s| !s.trim().is_empty()))
+    }
+}
+
+/// Protocol-22 `SessionSnapshot`. Required fields (`version`, `protocol`, `workspaces`, `panes`,
+/// `agents`) have NO serde defaults so a mismatched envelope or schema fails loudly.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionSnapshot {
-    #[serde(default)]
-    pub protocol: u32,
-    #[serde(default)]
     pub version: String,
-    #[serde(default)]
+    pub protocol: u32,
     pub workspaces: Vec<WorkspaceInfo>,
     #[serde(default)]
     pub tabs: Vec<TabInfo>,
-    #[serde(default)]
     pub panes: Vec<PaneInfo>,
+    #[serde(default)]
+    pub layouts: Vec<Value>,
+    pub agents: Vec<AgentInfo>,
+    #[serde(default)]
+    pub focused_workspace_id: Option<String>,
+    #[serde(default)]
+    pub focused_tab_id: Option<String>,
+    #[serde(default)]
+    pub focused_pane_id: Option<String>,
+}
+
+impl SessionSnapshot {
+    /// Collect all unique non-empty pane IDs across both `panes` and `agents` (sorted stably)
+    /// for per-pane `pane.agent_status_changed` subscriptions.
+    #[must_use]
+    pub fn all_pane_ids(&self) -> Vec<String> {
+        let mut set = std::collections::BTreeSet::new();
+        for p in &self.panes {
+            if !p.pane_id.trim().is_empty() {
+                set.insert(p.pane_id.clone());
+            }
+        }
+        for a in &self.agents {
+            if !a.pane_id.trim().is_empty() {
+                set.insert(a.pane_id.clone());
+            }
+        }
+        set.into_iter().collect()
+    }
 }
 
 /// Incoming herdr event envelope (`event` + `data`).
@@ -359,10 +519,15 @@ impl HerdrStateTracker {
         self.workspaces.clear();
         for ws in &snap.workspaces {
             self.register_alias(&ws.workspace_id, None);
-            if let Some(ref wt) = ws.worktree
-                && !wt.path.is_empty()
-            {
-                self.worktrees.insert(wt.path.clone(), wt.clone());
+            if let Some(ref wt) = ws.worktree {
+                let eff_path = wt.effective_path();
+                if !eff_path.is_empty() {
+                    let mut wt_copy = wt.clone();
+                    if wt_copy.open_workspace_id.is_none() {
+                        wt_copy.open_workspace_id = Some(ws.workspace_id.clone());
+                    }
+                    self.worktrees.insert(eff_path.to_owned(), wt_copy);
+                }
             }
             self.workspaces.insert(ws.workspace_id.clone(), ws.clone());
         }
@@ -375,13 +540,20 @@ impl HerdrStateTracker {
                 .push(tab.clone());
         }
 
-        let live_pane_ids: std::collections::HashSet<&str> =
-            snap.panes.iter().map(|p| p.pane_id.as_str()).collect();
+        let live_pane_ids: std::collections::HashSet<&str> = snap
+            .panes
+            .iter()
+            .map(|p| p.pane_id.as_str())
+            .chain(snap.agents.iter().map(|a| a.pane_id.as_str()))
+            .collect();
         self.panes
             .retain(|pid, _| live_pane_ids.contains(pid.as_str()));
 
         for p in &snap.panes {
             self.upsert_pane(p, at_ms);
+        }
+        for agent in &snap.agents {
+            self.upsert_agent(agent, at_ms);
         }
 
         self.record_state_point(at_ms)
@@ -394,16 +566,50 @@ impl HerdrStateTracker {
         let label = p
             .title
             .clone()
-            .filter(|s| !s.is_empty())
-            .or_else(|| (!p.label.is_empty()).then(|| p.label.clone()))
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| p.label.clone().filter(|s| !s.trim().is_empty()))
+            .or_else(|| {
+                p.terminal_title_stripped
+                    .clone()
+                    .filter(|s| !s.trim().is_empty())
+            })
+            .or_else(|| p.terminal_title.clone().filter(|s| !s.trim().is_empty()))
             .unwrap_or_else(|| p.pane_id.clone());
 
-        if let Some(existing) = self.panes.get_mut(&p.pane_id) {
-            existing.workspace_id = p.workspace_id.clone();
+        self.upsert_tracked(&p.pane_id, &p.workspace_id, kind, label, status, at_ms);
+    }
+
+    fn upsert_agent(&mut self, a: &AgentInfo, at_ms: i64) {
+        self.register_alias(&a.workspace_id, Some(&a.pane_id));
+        let kind = a.agent_kind();
+        let label = a.display_label();
+        self.upsert_tracked(
+            &a.pane_id,
+            &a.workspace_id,
+            kind,
+            label,
+            a.agent_status,
+            at_ms,
+        );
+    }
+
+    fn upsert_tracked(
+        &mut self,
+        pane_id: &str,
+        workspace_id: &str,
+        kind: Option<String>,
+        label: String,
+        status: AgentStatus,
+        at_ms: i64,
+    ) {
+        if let Some(existing) = self.panes.get_mut(pane_id) {
+            existing.workspace_id = workspace_id.to_owned();
             if kind.is_some() {
                 existing.agent_kind = kind;
             }
-            existing.label = label;
+            if !label.is_empty() && label != pane_id {
+                existing.label = label;
+            }
             if existing.status != status {
                 existing.status = status;
                 existing.status_since_ms = at_ms;
@@ -417,10 +623,10 @@ impl HerdrStateTracker {
                 timeline.push((at_ms, status));
             }
             self.panes.insert(
-                p.pane_id.clone(),
+                pane_id.to_owned(),
                 TrackedPane {
-                    pane_id: p.pane_id.clone(),
-                    workspace_id: p.workspace_id.clone(),
+                    pane_id: pane_id.to_owned(),
+                    workspace_id: workspace_id.to_owned(),
                     agent_kind: kind,
                     label,
                     status,
@@ -455,10 +661,11 @@ impl HerdrStateTracker {
                     && let Ok(ws) = serde_json::from_value::<WorkspaceInfo>(ws_val.clone())
                 {
                     self.register_alias(&ws.workspace_id, None);
-                    if let Some(ref wt) = ws.worktree
-                        && !wt.path.is_empty()
-                    {
-                        self.worktrees.insert(wt.path.clone(), wt.clone());
+                    if let Some(ref wt) = ws.worktree {
+                        let eff_path = wt.effective_path();
+                        if !eff_path.is_empty() {
+                            self.worktrees.insert(eff_path.to_owned(), wt.clone());
+                        }
                     }
                     self.workspaces.insert(ws.workspace_id.clone(), ws);
                 }
@@ -482,9 +689,11 @@ impl HerdrStateTracker {
             "worktree_created" | "worktree_opened" | "worktree.created" | "worktree.opened" => {
                 if let Some(wt_val) = env.data.get("worktree")
                     && let Ok(wt) = serde_json::from_value::<WorktreeInfo>(wt_val.clone())
-                    && !wt.path.is_empty()
                 {
-                    self.worktrees.insert(wt.path.clone(), wt);
+                    let eff = wt.effective_path();
+                    if !eff.is_empty() {
+                        self.worktrees.insert(eff.to_owned(), wt);
+                    }
                 }
             }
             "worktree_removed" | "worktree.removed" => {
@@ -996,10 +1205,8 @@ impl HerdrStateTracker {
         for wt in self.worktrees.values() {
             let lbl = if self.hide_names {
                 "worktree".to_owned()
-            } else if wt.label.is_empty() {
-                wt.path.clone()
             } else {
-                wt.label.clone()
+                wt.effective_label().to_owned()
             };
             let ws_name = wt
                 .open_workspace_id
@@ -1030,8 +1237,84 @@ impl HerdrStateTracker {
     }
 }
 
+/// Strict protocol-22 `session.snapshot` response parser.
+///
+/// Real herdr answers `{id, result: {type: "session_snapshot", snapshot: {version, protocol,
+/// workspaces, tabs, panes, layouts, agents}}}`. Missing wrapper, wrong `result.type`, or
+/// missing required fields (`snapshot`, `workspaces`, `panes`, `agents`) returns an explicit
+/// `HerdrError::Protocol` — never silently defaults to empty lists.
+pub fn parse_snapshot_response(line: &str) -> Result<SessionSnapshot, HerdrError> {
+    let val: Value = serde_json::from_str(line)?;
+    if let Some(err) = val.get("error") {
+        let code = err.get("code").and_then(Value::as_str).unwrap_or("error");
+        let message = err
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("herdr returned error");
+        return Err(HerdrError::Protocol(format!("{code}: {message}")));
+    }
+    let result = val
+        .get("result")
+        .ok_or_else(|| HerdrError::Protocol("snapshot response missing 'result'".to_owned()))?;
+    let rtype = result.get("type").and_then(Value::as_str).ok_or_else(|| {
+        HerdrError::Protocol(
+            "snapshot response result missing 'type' (expected 'session_snapshot')".to_owned(),
+        )
+    })?;
+    if rtype != "session_snapshot" {
+        return Err(HerdrError::Protocol(format!(
+            "unexpected snapshot result.type '{rtype}' (expected 'session_snapshot')"
+        )));
+    }
+    let snap_val = result.get("snapshot").ok_or_else(|| {
+        HerdrError::Protocol(
+            "snapshot response result missing required 'snapshot' object".to_owned(),
+        )
+    })?;
+    serde_json::from_value::<SessionSnapshot>(snap_val.clone()).map_err(|e| {
+        HerdrError::Protocol(format!(
+            "invalid session.snapshot payload (workspaces/panes/agents required): {e}"
+        ))
+    })
+}
+
+/// Strict protocol-22 `events.subscribe` response parser.
+///
+/// Real herdr answers `{id, result: {type: "subscription_started"}}` on success, or
+/// `{id, error: {code, message}}` on rejection (e.g. missing `pane_id`).
+pub fn parse_subscribe_response(line: &str) -> Result<(), HerdrError> {
+    let val: Value = serde_json::from_str(line)?;
+    if let Some(err) = val.get("error") {
+        let code = err.get("code").and_then(Value::as_str).unwrap_or("error");
+        let message = err
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("herdr rejected events.subscribe");
+        return Err(HerdrError::Protocol(format!(
+            "events.subscribe rejected ({code}): {message}"
+        )));
+    }
+    let result = val.get("result").ok_or_else(|| {
+        HerdrError::Protocol("events.subscribe response missing 'result'".to_owned())
+    })?;
+    let rtype = result.get("type").and_then(Value::as_str).ok_or_else(|| {
+        HerdrError::Protocol(
+            "events.subscribe result missing 'type' (expected 'subscription_started')".to_owned(),
+        )
+    })?;
+    if rtype != "subscription_started" {
+        return Err(HerdrError::Protocol(format!(
+            "unexpected events.subscribe result.type '{rtype}' (expected 'subscription_started')"
+        )));
+    }
+    Ok(())
+}
+
 /// Build the subscription list we send to herdr `events.subscribe` — strictly structural
 /// and agent-status events only; NEVER pane output or keystrokes.
+///
+/// Only global events requiring no ID plus explicit per-pane `pane.agent_status_changed`
+/// subscriptions (with non-empty `pane_id`) are included so herdr never rejects the request.
 #[must_use]
 pub fn safe_herdr_subscriptions(pane_ids: &[String]) -> Value {
     let mut subs = vec![
@@ -1040,23 +1323,34 @@ pub fn safe_herdr_subscriptions(pane_ids: &[String]) -> Value {
         json!({"type": "workspace.metadata_updated"}),
         json!({"type": "workspace.renamed"}),
         json!({"type": "workspace.closed"}),
+        json!({"type": "workspace.focused"}),
         json!({"type": "worktree.created"}),
         json!({"type": "worktree.opened"}),
         json!({"type": "worktree.removed"}),
         json!({"type": "tab.created"}),
         json!({"type": "tab.closed"}),
+        json!({"type": "tab.focused"}),
+        json!({"type": "tab.renamed"}),
+        json!({"type": "tab.moved"}),
         json!({"type": "pane.created"}),
         json!({"type": "pane.closed"}),
         json!({"type": "pane.updated"}),
+        json!({"type": "pane.focused"}),
+        json!({"type": "pane.moved"}),
+        json!({"type": "pane.exited"}),
         json!({"type": "pane.agent_detected"}),
     ];
+    let mut seen = std::collections::BTreeSet::new();
     for pid in pane_ids {
-        subs.push(json!({"type": "pane.agent_status_changed", "pane_id": pid}));
+        let trimmed = pid.trim();
+        if !trimmed.is_empty() && seen.insert(trimmed.to_owned()) {
+            subs.push(json!({"type": "pane.agent_status_changed", "pane_id": trimmed}));
+        }
     }
     json!({ "subscriptions": subs })
 }
 
-/// Fetch one `session.snapshot` from a herdr Unix socket.
+/// Fetch one strictly validated `session.snapshot` from a herdr Unix socket.
 #[cfg(unix)]
 pub async fn fetch_herdr_snapshot(socket_path: &Path) -> Result<SessionSnapshot, HerdrError> {
     if !socket_path.exists() {
@@ -1076,18 +1370,57 @@ pub async fn fetch_herdr_snapshot(socket_path: &Path) -> Result<SessionSnapshot,
             "herdr closed connection before snapshot response".to_owned(),
         ));
     };
-    let val: Value = serde_json::from_str(&line)?;
-    if let Some(err) = val.get("error") {
-        return Err(HerdrError::Protocol(err.to_string()));
-    }
-    let result = val
-        .get("result")
-        .ok_or_else(|| HerdrError::Protocol("snapshot response missing 'result'".to_owned()))?;
-    Ok(serde_json::from_value(result.clone())?)
+    parse_snapshot_response(&line)
 }
 
-/// Connect to herdr, take `session.snapshot`, subscribe to `events.subscribe`, reconnect
-/// with exponential backoff on disconnect, and take a fresh snapshot after every gap.
+/// Connect to herdr, verify BOTH a valid `session.snapshot` AND an accepted `events.subscribe`
+/// handshake (`{type: "subscription_started"}`).
+///
+/// Only when this returns `Ok(snapshot)` may `tuifana herd` display `live`.
+#[cfg(unix)]
+pub async fn fetch_verified_herdr_session(
+    socket_path: &Path,
+) -> Result<SessionSnapshot, HerdrError> {
+    if !socket_path.exists() {
+        return Err(HerdrError::SocketNotFound(
+            socket_path.display().to_string(),
+        ));
+    }
+    let stream = UnixStream::connect(socket_path).await?;
+    let (reader, mut writer) = stream.into_split();
+    let mut lines = BufReader::new(reader).lines();
+
+    let snap_req = json!({"id": "snap-1", "method": "session.snapshot", "params": {}});
+    writer.write_all(format!("{snap_req}\n").as_bytes()).await?;
+    writer.flush().await?;
+    let Some(snap_line) = lines.next_line().await? else {
+        return Err(HerdrError::Protocol(
+            "herdr closed connection before session.snapshot response".to_owned(),
+        ));
+    };
+    let snap = parse_snapshot_response(&snap_line)?;
+
+    let pane_ids = snap.all_pane_ids();
+    let sub_req = json!({
+        "id": "sub-1",
+        "method": "events.subscribe",
+        "params": safe_herdr_subscriptions(&pane_ids),
+    });
+    writer.write_all(format!("{sub_req}\n").as_bytes()).await?;
+    writer.flush().await?;
+    let Some(sub_line) = lines.next_line().await? else {
+        return Err(HerdrError::Protocol(
+            "herdr closed connection before events.subscribe response".to_owned(),
+        ));
+    };
+    parse_subscribe_response(&sub_line)?;
+
+    Ok(snap)
+}
+
+/// Connect to herdr, take `session.snapshot`, subscribe to `events.subscribe` (per-pane),
+/// renew subscriptions whenever panes appear or close, reconnect with exponential backoff
+/// on disconnect, and take a fresh snapshot after every gap.
 /// Streams derived unified `IngestSample` batches into `sample_tx` until `shutdown` is set.
 #[cfg(unix)]
 pub async fn stream_herdr_to_channel(
@@ -1111,7 +1444,7 @@ pub async fn stream_herdr_to_channel(
         let (reader, mut writer) = stream.into_split();
         let mut lines = BufReader::new(reader).lines();
 
-        // 1. Always take a fresh session.snapshot on initial connect AND after any gap.
+        // 1. Always take a fresh session.snapshot on initial connect AND after any gap/renewal.
         let snap_id = format!("req-{req_seq}");
         req_seq += 1;
         let snap_req = json!({"id": snap_id, "method": "session.snapshot", "params": {}});
@@ -1125,22 +1458,16 @@ pub async fn stream_herdr_to_channel(
         let Ok(Some(snap_line)) = lines.next_line().await else {
             continue;
         };
-        let Ok(snap_val) = serde_json::from_str::<Value>(&snap_line) else {
+        let Ok(snap) = parse_snapshot_response(&snap_line) else {
+            tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+            backoff_ms = (backoff_ms.saturating_mul(2)).min(5_000);
             continue;
         };
-        let Some(res_val) = snap_val.get("result") else {
-            continue;
-        };
-        let Ok(snap) = serde_json::from_value::<SessionSnapshot>(res_val.clone()) else {
-            continue;
-        };
-        let pane_ids: Vec<String> = snap.panes.iter().map(|p| p.pane_id.clone()).collect();
-        let samples = tracker.apply_snapshot(&snap, now_epoch_ms());
-        if !samples.is_empty() {
-            let _ = sample_tx.send(samples).await;
-        }
 
-        // 2. Subscribe to structural & agent-status events only (never pane text).
+        let pane_ids = snap.all_pane_ids();
+
+        // 2. Subscribe to structural & per-pane agent-status events only (never pane text),
+        //    and require explicit {type: "subscription_started"} before considering session live.
         let sub_id = format!("req-{req_seq}");
         req_seq += 1;
         let sub_req = json!({
@@ -1155,8 +1482,21 @@ pub async fn stream_herdr_to_channel(
         {
             continue;
         }
+        let Ok(Some(sub_line)) = lines.next_line().await else {
+            continue;
+        };
+        if parse_subscribe_response(&sub_line).is_err() {
+            tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+            backoff_ms = (backoff_ms.saturating_mul(2)).min(5_000);
+            continue;
+        }
 
-        // 3. Stream events until EOF or shutdown; on EOF, loop reconnects with backoff + fresh snapshot.
+        let samples = tracker.apply_snapshot(&snap, now_epoch_ms());
+        if !samples.is_empty() {
+            let _ = sample_tx.send(samples).await;
+        }
+
+        // 3. Stream events until EOF, pane create/close renewal, or shutdown.
         while !shutdown.load(Ordering::Relaxed) {
             match tokio::time::timeout(Duration::from_millis(100), lines.next_line()).await {
                 Ok(Ok(Some(line))) => {
@@ -1164,9 +1504,23 @@ pub async fn stream_herdr_to_channel(
                         && val.get("event").is_some()
                         && let Ok(env) = serde_json::from_value::<HerdrEventEnvelope>(val)
                     {
+                        let ev_kind = env.event.clone();
+                        let data_type = env
+                            .data
+                            .get("type")
+                            .and_then(Value::as_str)
+                            .unwrap_or(ev_kind.as_str())
+                            .to_owned();
                         let samples = tracker.apply_event(&env, now_epoch_ms());
                         if !samples.is_empty() {
                             let _ = sample_tx.send(samples).await;
+                        }
+                        // Renew per-pane subscriptions whenever panes appear or close.
+                        if matches!(
+                            data_type.as_str(),
+                            "pane_created" | "pane.created" | "pane_closed" | "pane.closed"
+                        ) {
+                            break;
                         }
                     }
                 }
@@ -1197,9 +1551,12 @@ pub fn demo_herd_tracker(hide_names: bool) -> (HerdrStateTracker, TimeRange) {
                 number: 1,
                 pane_count: 3,
                 tab_count: 2,
+                active_tab_id: "t1".to_owned(),
                 focused: true,
                 agent_status: Some(AgentStatus::Working),
                 worktree: Some(WorktreeInfo {
+                    checkout_path: "/work/nordshop-api".to_owned(),
+                    repo_name: "nordshop-api".to_owned(),
                     path: "/work/nordshop-api".to_owned(),
                     label: "nordshop-api".to_owned(),
                     branch: Some("fix/checkout-pool".to_owned()),
@@ -1207,6 +1564,7 @@ pub fn demo_herd_tracker(hide_names: bool) -> (HerdrStateTracker, TimeRange) {
                     open_workspace_id: Some("ws-shop".to_owned()),
                     ..WorktreeInfo::default()
                 }),
+                tokens: BTreeMap::new(),
             },
             WorkspaceInfo {
                 workspace_id: "ws-docs".to_owned(),
@@ -1214,9 +1572,12 @@ pub fn demo_herd_tracker(hide_names: bool) -> (HerdrStateTracker, TimeRange) {
                 number: 2,
                 pane_count: 2,
                 tab_count: 1,
+                active_tab_id: "t3".to_owned(),
                 focused: false,
                 agent_status: Some(AgentStatus::Blocked),
                 worktree: Some(WorktreeInfo {
+                    checkout_path: "/work/nordshop-web".to_owned(),
+                    repo_name: "nordshop-web".to_owned(),
                     path: "/work/nordshop-web".to_owned(),
                     label: "nordshop-web".to_owned(),
                     branch: Some("feat/status-banner".to_owned()),
@@ -1224,6 +1585,7 @@ pub fn demo_herd_tracker(hide_names: bool) -> (HerdrStateTracker, TimeRange) {
                     open_workspace_id: Some("ws-docs".to_owned()),
                     ..WorktreeInfo::default()
                 }),
+                tokens: BTreeMap::new(),
             },
         ],
         tabs: vec![
@@ -1251,7 +1613,7 @@ pub fn demo_herd_tracker(hide_names: bool) -> (HerdrStateTracker, TimeRange) {
                 pane_id: "p1".to_owned(),
                 workspace_id: "ws-shop".to_owned(),
                 tab_id: "t1".to_owned(),
-                label: "checkout-fix".to_owned(),
+                label: Some("checkout-fix".to_owned()),
                 agent: Some("claude".to_owned()),
                 agent_status: Some(AgentStatus::Working),
                 ..PaneInfo::default()
@@ -1260,7 +1622,7 @@ pub fn demo_herd_tracker(hide_names: bool) -> (HerdrStateTracker, TimeRange) {
                 pane_id: "p2".to_owned(),
                 workspace_id: "ws-shop".to_owned(),
                 tab_id: "t1".to_owned(),
-                label: "pool-bench".to_owned(),
+                label: Some("pool-bench".to_owned()),
                 agent: Some("codex".to_owned()),
                 agent_status: Some(AgentStatus::Working),
                 ..PaneInfo::default()
@@ -1269,7 +1631,7 @@ pub fn demo_herd_tracker(hide_names: bool) -> (HerdrStateTracker, TimeRange) {
                 pane_id: "p3".to_owned(),
                 workspace_id: "ws-docs".to_owned(),
                 tab_id: "t3".to_owned(),
-                label: "banner-ui".to_owned(),
+                label: Some("banner-ui".to_owned()),
                 agent: Some("antigravity".to_owned()),
                 agent_status: Some(AgentStatus::Idle),
                 ..PaneInfo::default()
@@ -1278,12 +1640,58 @@ pub fn demo_herd_tracker(hide_names: bool) -> (HerdrStateTracker, TimeRange) {
                 pane_id: "p4".to_owned(),
                 workspace_id: "ws-docs".to_owned(),
                 tab_id: "t3".to_owned(),
-                label: "e2e-review".to_owned(),
+                label: Some("e2e-review".to_owned()),
                 agent: Some("kiro".to_owned()),
                 agent_status: Some(AgentStatus::Working),
                 ..PaneInfo::default()
             },
         ],
+        layouts: Vec::new(),
+        agents: vec![
+            AgentInfo {
+                terminal_id: "term-1".to_owned(),
+                agent: Some("claude".to_owned()),
+                agent_status: AgentStatus::Working,
+                name: Some("checkout-fix".to_owned()),
+                pane_id: "p1".to_owned(),
+                tab_id: "t1".to_owned(),
+                workspace_id: "ws-shop".to_owned(),
+                ..AgentInfo::default()
+            },
+            AgentInfo {
+                terminal_id: "term-2".to_owned(),
+                agent: Some("codex".to_owned()),
+                agent_status: AgentStatus::Working,
+                name: Some("pool-bench".to_owned()),
+                pane_id: "p2".to_owned(),
+                tab_id: "t1".to_owned(),
+                workspace_id: "ws-shop".to_owned(),
+                ..AgentInfo::default()
+            },
+            AgentInfo {
+                terminal_id: "term-3".to_owned(),
+                agent: Some("antigravity".to_owned()),
+                agent_status: AgentStatus::Idle,
+                name: Some("banner-ui".to_owned()),
+                pane_id: "p3".to_owned(),
+                tab_id: "t3".to_owned(),
+                workspace_id: "ws-docs".to_owned(),
+                ..AgentInfo::default()
+            },
+            AgentInfo {
+                terminal_id: "term-4".to_owned(),
+                agent: Some("kiro".to_owned()),
+                agent_status: AgentStatus::Working,
+                name: Some("e2e-review".to_owned()),
+                pane_id: "p4".to_owned(),
+                tab_id: "t3".to_owned(),
+                workspace_id: "ws-docs".to_owned(),
+                ..AgentInfo::default()
+            },
+        ],
+        focused_workspace_id: Some("ws-shop".to_owned()),
+        focused_tab_id: Some("t1".to_owned()),
+        focused_pane_id: Some("p1".to_owned()),
     };
 
     let _ = tracker.apply_snapshot(&snap, t0);
@@ -1358,7 +1766,7 @@ mod tests {
                 PaneInfo {
                     pane_id: "p-a1".to_owned(),
                     workspace_id: "ws-alpha".to_owned(),
-                    label: "worker-1".to_owned(),
+                    label: Some("worker-1".to_owned()),
                     agent: Some("claude".to_owned()),
                     agent_status: Some(AgentStatus::Working),
                     ..PaneInfo::default()
@@ -1366,7 +1774,7 @@ mod tests {
                 PaneInfo {
                     pane_id: "p-a2".to_owned(),
                     workspace_id: "ws-alpha".to_owned(),
-                    label: "worker-2".to_owned(),
+                    label: Some("worker-2".to_owned()),
                     agent: Some("codex".to_owned()),
                     agent_status: Some(AgentStatus::Idle),
                     ..PaneInfo::default()
@@ -1374,12 +1782,17 @@ mod tests {
                 PaneInfo {
                     pane_id: "p-b1".to_owned(),
                     workspace_id: "ws-beta".to_owned(),
-                    label: "worker-3".to_owned(),
+                    label: Some("worker-3".to_owned()),
                     agent: Some("antigravity".to_owned()),
                     agent_status: Some(AgentStatus::Working),
                     ..PaneInfo::default()
                 },
             ],
+            layouts: vec![],
+            agents: vec![],
+            focused_workspace_id: None,
+            focused_tab_id: None,
+            focused_pane_id: None,
         };
         let _ = tracker.apply_snapshot(&snap, t0);
 
@@ -1482,8 +1895,116 @@ mod tests {
         }
     }
 
-    /// Live fake Unix-socket herdr server verifying initial snapshot, events.subscribe,
-    /// disconnect gap -> reconnect + fresh snapshot reconciliation, and storage in MetricsStore.
+    /// Schema-faithful protocol-22 validator matching real herdr 0.9.1 `events.subscribe` rules:
+    /// rejects `pane.agent_status_changed`, `pane.scroll_changed`, and `pane.output_matched`
+    /// unless a non-empty `pane_id` string is provided.
+    fn schema_validate_subscribe(req: &Value) -> Value {
+        let id = req.get("id").and_then(Value::as_str).unwrap_or("");
+        let Some(subs) = req
+            .get("params")
+            .and_then(|p| p.get("subscriptions"))
+            .and_then(Value::as_array)
+        else {
+            return json!({
+                "id": "",
+                "error": {"code": "invalid_request", "message": "missing field subscriptions"}
+            });
+        };
+        for sub in subs {
+            let Some(stype) = sub.get("type").and_then(Value::as_str) else {
+                return json!({
+                    "id": "",
+                    "error": {"code": "invalid_request", "message": "missing field type"}
+                });
+            };
+            if matches!(
+                stype,
+                "pane.agent_status_changed" | "pane.scroll_changed" | "pane.output_matched"
+            ) && sub
+                .get("pane_id")
+                .and_then(Value::as_str)
+                .is_none_or(|s| s.trim().is_empty())
+            {
+                return json!({
+                    "id": "",
+                    "error": {"code": "invalid_request", "message": "missing field pane_id"}
+                });
+            }
+        }
+        json!({
+            "id": id,
+            "result": {"type": "subscription_started"}
+        })
+    }
+
+    #[test]
+    fn rejects_wrong_snapshot_shape_and_missing_pane_id_subscription() {
+        // 1. Old unwrapped shape (missing result.type == "session_snapshot" and result.snapshot) MUST fail!
+        let unwrapped = json!({
+            "id": "snap-1",
+            "result": {
+                "protocol": 22,
+                "version": "0.9.1",
+                "workspaces": [],
+                "tabs": [],
+                "panes": []
+            }
+        })
+        .to_string();
+        assert!(
+            parse_snapshot_response(&unwrapped).is_err(),
+            "unwrapped snapshot must fail loudly, never default to empty lists"
+        );
+
+        // 2. Wrapped envelope missing required `agents` field MUST fail!
+        let missing_agents = json!({
+            "id": "snap-1",
+            "result": {
+                "type": "session_snapshot",
+                "snapshot": {
+                    "version": "0.9.1",
+                    "protocol": 22,
+                    "workspaces": [],
+                    "tabs": [],
+                    "panes": [],
+                    "layouts": []
+                }
+            }
+        })
+        .to_string();
+        assert!(
+            parse_snapshot_response(&missing_agents).is_err(),
+            "snapshot missing required 'agents' field must fail loudly"
+        );
+
+        // 3. Schema validator rejects pane.agent_status_changed without pane_id identically to real herdr!
+        let bad_sub = json!({
+            "id": "sub-1",
+            "method": "events.subscribe",
+            "params": {
+                "subscriptions": [
+                    {"type": "pane.agent_status_changed"}
+                ]
+            }
+        });
+        let err_resp = schema_validate_subscribe(&bad_sub);
+        assert_eq!(err_resp["error"]["code"], "invalid_request");
+        assert_eq!(err_resp["error"]["message"], "missing field pane_id");
+        let parsed = parse_subscribe_response(&err_resp.to_string());
+        assert!(parsed.is_err());
+        assert!(
+            parsed
+                .unwrap_err()
+                .to_string()
+                .contains("missing field pane_id")
+        );
+    }
+
+    /// Schema-faithful live fake Unix-socket herdr 0.9.1 server verifying:
+    /// - Exact `{id, result: {type: "session_snapshot", snapshot: {...}}}` with 5 real-shape AgentInfo records
+    /// - Exact `{id, result: {type: "subscription_started"}}` rejecting missing `pane_id`
+    /// - `pane_created` triggers automatic subscription renewal with the new pane_id
+    /// - Disconnect gap -> reconnect + fresh snapshot reconciliation
     #[cfg(unix)]
     #[tokio::test]
     async fn live_herdr_client_snapshots_subscribes_and_recovers_after_gap() {
@@ -1494,7 +2015,7 @@ mod tests {
         let listener = UnixListener::bind(&sock_path).expect("bind fake herdr");
 
         let server = tokio::spawn(async move {
-            // Connection 1: return initial snapshot (1 working pane), accept subscribe,
+            // Connection 1: return real protocol-22 snapshot with 5 agents, validate per-pane subscribe,
             // emit 1 status change (blocked), then drop connection to simulate a gap!
             let (stream1, _) = listener.accept().await.expect("accept 1");
             let (r1, mut w1) = stream1.into_split();
@@ -1503,14 +2024,28 @@ mod tests {
             let req1 = lines1.next_line().await.expect("r1").expect("line1");
             let req1_val: Value = serde_json::from_str(&req1).expect("json1");
             assert_eq!(req1_val["method"], "session.snapshot");
+            let make_agents = |p1_status: &str| {
+                json!([
+                    {"terminal_id": "t-1", "agent": "claude", "agent_status": p1_status, "name": "agent-one", "pane_id": "p-1", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp/ws1", "terminal_title": "claude: fix", "focused": true, "revision": 10, "state_change_seq": 3},
+                    {"terminal_id": "t-2", "agent": "codex", "agent_status": "working", "name": "agent-two", "pane_id": "p-2", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp/ws1", "terminal_title": "codex: test", "focused": false, "revision": 11, "state_change_seq": 2},
+                    {"terminal_id": "t-3", "agent": "antigravity", "agent_status": "idle", "name": "agent-three", "pane_id": "p-3", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp/ws1", "terminal_title": "agy: review", "focused": false, "revision": 12, "state_change_seq": 1},
+                    {"terminal_id": "t-4", "agent": "kiro", "agent_status": "blocked", "name": "agent-four", "pane_id": "p-4", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp/ws1", "terminal_title": "kiro: lint", "focused": false, "revision": 13, "state_change_seq": 4},
+                    {"terminal_id": "t-5", "agent": "opencode", "agent_status": "done", "name": "agent-five", "pane_id": "p-5", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp/ws1", "terminal_title": "oc: docs", "focused": false, "revision": 14, "state_change_seq": 5}
+                ])
+            };
             let snap1 = json!({
                 "id": req1_val["id"],
                 "result": {
-                    "protocol": 22,
-                    "version": "0.9.1-fake",
-                    "workspaces": [{"workspace_id": "ws-1", "label": "invented-ws", "pane_count": 1, "tab_count": 1}],
-                    "tabs": [],
-                    "panes": [{"pane_id": "p-1", "workspace_id": "ws-1", "label": "invented-agent", "agent": "claude", "agent_status": "working"}]
+                    "type": "session_snapshot",
+                    "snapshot": {
+                        "version": "0.9.1",
+                        "protocol": 22,
+                        "workspaces": [{"workspace_id": "ws-1", "number": 1, "label": "invented-ws", "focused": true, "pane_count": 5, "tab_count": 1, "active_tab_id": "tab-1", "agent_status": "working"}],
+                        "tabs": [{"tab_id": "tab-1", "workspace_id": "ws-1", "label": "main", "pane_count": 5}],
+                        "panes": [],
+                        "layouts": [],
+                        "agents": make_agents("working")
+                    }
                 }
             });
             w1.write_all(format!("{snap1}\n").as_bytes())
@@ -1520,21 +2055,17 @@ mod tests {
             let sub1 = lines1.next_line().await.expect("sub1").expect("subline1");
             let sub1_val: Value = serde_json::from_str(&sub1).expect("subjson1");
             assert_eq!(sub1_val["method"], "events.subscribe");
-            // Verify we NEVER subscribe to pane output!
+            // Verify we NEVER subscribe to pane output, and every pane.agent_status_changed has pane_id!
             assert!(!sub1.contains("pane.output_matched"));
-            w1.write_all(
-                format!(
-                    "{}\n",
-                    json!({"id": sub1_val["id"], "result": {"subscribed": true}})
-                )
-                .as_bytes(),
-            )
-            .await
-            .expect("w sub1");
+            let sub_resp1 = schema_validate_subscribe(&sub1_val);
+            assert_eq!(sub_resp1["result"]["type"], "subscription_started");
+            w1.write_all(format!("{sub_resp1}\n").as_bytes())
+                .await
+                .expect("w sub1");
 
             let ev1 = json!({
-                "event": "pane_agent_status_changed",
-                "data": {"type": "pane_agent_status_changed", "pane_id": "p-1", "workspace_id": "ws-1", "agent_status": "blocked"}
+                "event": "pane.agent_status_changed",
+                "data": {"pane_id": "p-1", "workspace_id": "ws-1", "agent_status": "blocked"}
             });
             w1.write_all(format!("{ev1}\n").as_bytes())
                 .await
@@ -1552,17 +2083,28 @@ mod tests {
             let snap2 = json!({
                 "id": req2_val["id"],
                 "result": {
-                    "protocol": 22,
-                    "version": "0.9.1-fake",
-                    "workspaces": [{"workspace_id": "ws-1", "label": "invented-ws", "pane_count": 1, "tab_count": 1}],
-                    "tabs": [],
-                    "panes": [{"pane_id": "p-1", "workspace_id": "ws-1", "label": "invented-agent", "agent": "claude", "agent_status": "done"}]
+                    "type": "session_snapshot",
+                    "snapshot": {
+                        "version": "0.9.1",
+                        "protocol": 22,
+                        "workspaces": [{"workspace_id": "ws-1", "number": 1, "label": "invented-ws", "focused": true, "pane_count": 5, "tab_count": 1, "active_tab_id": "tab-1", "agent_status": "done"}],
+                        "tabs": [{"tab_id": "tab-1", "workspace_id": "ws-1", "label": "main", "pane_count": 5}],
+                        "panes": [],
+                        "layouts": [],
+                        "agents": make_agents("done")
+                    }
                 }
             });
             w2.write_all(format!("{snap2}\n").as_bytes())
                 .await
                 .expect("w snap2");
-            let _ = lines2.next_line().await;
+            let sub2 = lines2.next_line().await.expect("sub2").expect("subline2");
+            let sub2_val: Value = serde_json::from_str(&sub2).expect("subjson2");
+            let sub_resp2 = schema_validate_subscribe(&sub2_val);
+            assert_eq!(sub_resp2["result"]["type"], "subscription_started");
+            w2.write_all(format!("{sub_resp2}\n").as_bytes())
+                .await
+                .expect("w sub2");
             tokio::time::sleep(Duration::from_millis(150)).await;
         });
 
@@ -1592,8 +2134,12 @@ mod tests {
             batches >= 3,
             "expected snapshot1 + event1 + reconnect snapshot2, got {batches}"
         );
+        assert_eq!(
+            final_tracker.panes.len(),
+            5,
+            "all 5 agents from snapshot.agents must be tracked"
+        );
         assert!(store.total_numeric_samples().expect("count") >= 12);
-        // Verify reconciled pane status after gap is "done"
         let p = final_tracker.panes.get("p-1").expect("p-1 tracked");
         assert_eq!(p.status, AgentStatus::Done);
 

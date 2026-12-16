@@ -208,6 +208,12 @@ enum Commands {
         /// Render one static frame and exit instead of launching the interactive TUI.
         #[arg(long, default_value_t = false)]
         once: bool,
+        /// Path to herdr Unix socket (defaults to HERDR_SOCKET_PATH or $XDG_RUNTIME_DIR/herdr/herdr.sock).
+        #[arg(long)]
+        herdr_socket: Option<PathBuf>,
+        /// Skip automatic live herdr agent/worktree discovery.
+        #[arg(long, default_value_t = false)]
+        no_herdr: bool,
         /// Notes layout mode: cards or list.
         #[arg(long, default_value = "cards")]
         notes_mode: String,
@@ -421,6 +427,8 @@ fn run(cli: Cli) -> Result<(), String> {
             db,
             demo,
             once,
+            herdr_socket,
+            no_herdr,
             notes_mode,
             sort,
             desc,
@@ -440,6 +448,8 @@ fn run(cli: Cli) -> Result<(), String> {
             db,
             demo,
             once,
+            herdr_socket,
+            no_herdr,
             notes_mode: &notes_mode,
             sort: &sort,
             desc,
@@ -498,7 +508,8 @@ const HERD_DASHBOARD_JSON: &str = include_str!("../../../examples/herd.json");
 
 fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
     use tuifana_source::herdr::{
-        HerdrStateTracker, default_herdr_socket_path, demo_herd_tracker, fetch_herdr_snapshot,
+        HerdrStateTracker, default_herdr_socket_path, demo_herd_tracker,
+        fetch_verified_herdr_session,
     };
 
     let theme_name = ThemeName::parse(args.theme).ok_or_else(|| {
@@ -517,35 +528,53 @@ fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
     let dash = parse_dashboard_json(HERD_DASHBOARD_JSON)
         .map_err(|e| format!("failed to parse built-in herd dashboard: {e}"))?;
 
-    let (tracker, range) = if args.demo {
-        demo_herd_tracker(args.hide_names)
+    let (tracker, range, stream_mode, herdr_error) = if args.demo {
+        let (trk, r) = demo_herd_tracker(args.hide_names);
+        (trk, r, StreamMode::Static, None)
     } else {
         let sock = args.socket.unwrap_or_else(default_herdr_socket_path);
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .map_err(|e| format!("tokio runtime failed: {e}"))?;
-        let snap = rt
-            .block_on(fetch_herdr_snapshot(&sock))
-            .map_err(|e| format!("{e} (pass --demo to preview without a live herdr socket)"))?;
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(DEMO_NOW_MS);
-        let mut trk = HerdrStateTracker::new(args.hide_names);
-        let _ = trk.apply_snapshot(&snap, now_ms);
-        (
-            trk,
-            TimeRange::new(now_ms.saturating_sub(3_600_000), now_ms),
-        )
+        let range = TimeRange::new(now_ms.saturating_sub(3_600_000), now_ms);
+        match rt.block_on(fetch_verified_herdr_session(&sock)) {
+            Ok(snap) => {
+                let mut trk = HerdrStateTracker::new(args.hide_names);
+                let _ = trk.apply_snapshot(&snap, now_ms);
+                // Strictly Live ONLY when both a valid snapshot AND an accepted
+                // `events.subscribe` ({type: "subscription_started"}) exist.
+                (trk, range, StreamMode::Live, None)
+            }
+            Err(e) => (
+                HerdrStateTracker::new(args.hide_names),
+                range,
+                StreamMode::Offline,
+                Some(format!("herdr error: {e}")),
+            ),
+        }
     };
 
     let mut frames_by_panel = BTreeMap::new();
+    let mut errors_by_panel = BTreeMap::new();
     for panel in &dash.panels {
         if panel.panel_type != PanelType::Row {
-            frames_by_panel.insert(panel.id, tracker.query_panel(panel, range));
+            if let Some(ref err_msg) = herdr_error {
+                errors_by_panel.insert(panel.id, err_msg.clone());
+            } else {
+                frames_by_panel.insert(panel.id, tracker.query_panel(panel, range));
+            }
         }
     }
+    let data_updated_ms = if herdr_error.is_some() {
+        None
+    } else {
+        Some(range.to_ms)
+    };
 
     if args.once {
         let collapsed = BTreeSet::new();
@@ -554,7 +583,6 @@ fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
             .height
             .unwrap_or_else(|| content_h.saturating_add(2))
             .max(6);
-        let errors = BTreeMap::new();
         let marked = BTreeSet::new();
         let hidden = BTreeMap::new();
         let isolated = BTreeMap::new();
@@ -566,17 +594,13 @@ fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
         let out = render_dashboard(&DashboardRenderInput {
             dashboard: &dash,
             frames_by_panel: &frames_by_panel,
-            errors_by_panel: &errors,
+            errors_by_panel: &errors_by_panel,
             theme: &theme,
             size: Size::new(args.width.max(20), total_h),
             time_range: range,
             now_ms: range.to_ms,
-            data_updated_ms: Some(range.to_ms),
-            stream_mode: if args.demo {
-                StreamMode::Static
-            } else {
-                StreamMode::Live
-            },
+            data_updated_ms,
+            stream_mode,
             focused_panel,
             marked_panels: &marked,
             collapsed_rows: &collapsed,
@@ -586,7 +610,11 @@ fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
             hidden_series_by_panel: &hidden,
             isolated_series_by_panel: &isolated,
             key_hints: "",
-            buffer_health: "herdr",
+            buffer_health: if herdr_error.is_some() {
+                "herdr error"
+            } else {
+                "herdr"
+            },
         });
         match args.format {
             RenderFormat::Ansi => print!("{}", buffer_to_ansi(&out.buffer, color_mode)),
@@ -598,6 +626,9 @@ fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
 
     let mut session = SessionState::new(dash, range);
     session.panel_frames = frames_by_panel;
+    session.panel_errors = errors_by_panel;
+    session.stream_mode = stream_mode;
+    session.data_updated_ms = data_updated_ms;
     tui::run_tui(session, theme_name, color_mode)
 }
 

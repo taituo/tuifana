@@ -12,22 +12,21 @@ use ratatui::style::{Color, Modifier, Style};
 use std::collections::{BTreeMap, BTreeSet};
 use tuifana_model::time::format_age_ms as format_data_age;
 
-/// All spreadsheet columns required for `tuifana work`.
+/// All spreadsheet columns required for `tuifana work`, ordered by display priority.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WorkColumn {
-    Title,
     Class,
     ClassConfidence,
+    Title,
+    Agent,
     State,
     WaitingTime,
-    Agent,
-    Machine,
-    Workspace,
-    Repo,
+    Diff,
     Branch,
+    Machine,
+    Repo,
+    Workspace,
     FilesChanged,
-    LinesAdded,
-    LinesRemoved,
     CommitsAhead,
     CommitsBehind,
     LastCommitAge,
@@ -38,20 +37,19 @@ pub enum WorkColumn {
 }
 
 impl WorkColumn {
-    pub const ALL: [Self; 20] = [
-        Self::Title,
+    pub const ALL: [Self; 19] = [
         Self::Class,
         Self::ClassConfidence,
+        Self::Title,
+        Self::Agent,
         Self::State,
         Self::WaitingTime,
-        Self::Agent,
-        Self::Machine,
-        Self::Workspace,
-        Self::Repo,
+        Self::Diff,
         Self::Branch,
+        Self::Machine,
+        Self::Repo,
+        Self::Workspace,
         Self::FilesChanged,
-        Self::LinesAdded,
-        Self::LinesRemoved,
         Self::CommitsAhead,
         Self::CommitsBehind,
         Self::LastCommitAge,
@@ -64,19 +62,18 @@ impl WorkColumn {
     #[must_use]
     pub const fn id(self) -> &'static str {
         match self {
-            Self::Title => "title",
             Self::Class => "class",
             Self::ClassConfidence => "class_confidence",
+            Self::Title => "title",
+            Self::Agent => "agent",
             Self::State => "state",
             Self::WaitingTime => "waiting_time",
-            Self::Agent => "agent",
-            Self::Machine => "machine",
-            Self::Workspace => "workspace",
-            Self::Repo => "repo",
+            Self::Diff => "diff",
             Self::Branch => "branch",
+            Self::Machine => "machine",
+            Self::Repo => "repo",
+            Self::Workspace => "workspace",
             Self::FilesChanged => "files_changed",
-            Self::LinesAdded => "lines_added",
-            Self::LinesRemoved => "lines_removed",
             Self::CommitsAhead => "commits_ahead",
             Self::CommitsBehind => "commits_behind",
             Self::LastCommitAge => "last_commit_age",
@@ -89,6 +86,9 @@ impl WorkColumn {
 
     #[must_use]
     pub fn parse(id: &str) -> Option<Self> {
+        if id.eq_ignore_ascii_case("lines_added") || id.eq_ignore_ascii_case("lines_removed") {
+            return Some(Self::Diff);
+        }
         Self::ALL
             .iter()
             .copied()
@@ -99,24 +99,23 @@ impl WorkColumn {
     #[must_use]
     pub const fn header(self) -> &'static str {
         match self {
-            Self::Title => "Title",
             Self::Class => "Class",
-            Self::ClassConfidence => "Class Conf.",
-            Self::State => "State",
-            Self::WaitingTime => "Waiting",
+            Self::ClassConfidence => "ClsConf",
+            Self::Title => "Title",
             Self::Agent => "Agent",
-            Self::Machine => "Machine",
-            Self::Workspace => "Workspace",
-            Self::Repo => "Repo",
+            Self::State => "State",
+            Self::WaitingTime => "Wait",
+            Self::Diff => "Diff",
             Self::Branch => "Branch",
+            Self::Machine => "Machine",
+            Self::Repo => "Repo",
+            Self::Workspace => "Workspace",
             Self::FilesChanged => "Files",
-            Self::LinesAdded => "+Lines",
-            Self::LinesRemoved => "-Lines",
             Self::CommitsAhead => "Ahead",
             Self::CommitsBehind => "Behind",
-            Self::LastCommitAge => "Commit Age",
-            Self::Conflicts => "Conf.",
-            Self::Progress => "Progress",
+            Self::LastCommitAge => "Commit",
+            Self::Conflicts => "Cnfl",
+            Self::Progress => "Prog",
             Self::Sidetrack => "Sidetrack",
             Self::Updated => "Updated",
         }
@@ -125,26 +124,25 @@ impl WorkColumn {
     #[must_use]
     pub const fn default_width(self) -> u16 {
         match self {
-            Self::Title => 26,
-            Self::Class => 12,
-            Self::ClassConfidence => 11,
-            Self::State => 9,
-            Self::WaitingTime => 8,
+            Self::Class => 10,
+            Self::ClassConfidence => 7,
+            Self::Title => 22,
             Self::Agent => 10,
-            Self::Machine => 11,
-            Self::Workspace => 12,
-            Self::Repo => 14,
+            Self::State => 8,
+            Self::WaitingTime => 6,
+            Self::Diff => 9,
             Self::Branch => 14,
+            Self::Machine => 10,
+            Self::Repo => 12,
+            Self::Workspace => 10,
             Self::FilesChanged => 5,
-            Self::LinesAdded => 6,
-            Self::LinesRemoved => 6,
             Self::CommitsAhead => 5,
             Self::CommitsBehind => 6,
-            Self::LastCommitAge => 10,
-            Self::Conflicts => 5,
-            Self::Progress => 8,
-            Self::Sidetrack => 14,
-            Self::Updated => 8,
+            Self::LastCommitAge => 7,
+            Self::Conflicts => 4,
+            Self::Progress => 6,
+            Self::Sidetrack => 11,
+            Self::Updated => 7,
         }
     }
 
@@ -154,9 +152,8 @@ impl WorkColumn {
             self,
             Self::ClassConfidence
                 | Self::WaitingTime
+                | Self::Diff
                 | Self::FilesChanged
-                | Self::LinesAdded
-                | Self::LinesRemoved
                 | Self::CommitsAhead
                 | Self::CommitsBehind
                 | Self::LastCommitAge
@@ -164,6 +161,12 @@ impl WorkColumn {
                 | Self::Progress
                 | Self::Updated
         )
+    }
+
+    /// True if this column may be dropped automatically when empty across all visible rows.
+    #[must_use]
+    pub const fn droppable_when_empty(self) -> bool {
+        !matches!(self, Self::Title | Self::Class | Self::State)
     }
 }
 
@@ -232,11 +235,33 @@ impl WorkRowView {
             WorkColumn::Workspace => self.workspace.clone(),
             WorkColumn::Repo => self.repo.clone(),
             WorkColumn::Branch => self.branch.clone(),
-            WorkColumn::FilesChanged => self.files_changed.to_string(),
-            WorkColumn::LinesAdded => format!("+{}", self.lines_added),
-            WorkColumn::LinesRemoved => format!("-{}", self.lines_removed),
-            WorkColumn::CommitsAhead => format!("+{}", self.commits_ahead),
-            WorkColumn::CommitsBehind => format!("-{}", self.commits_behind),
+            WorkColumn::FilesChanged => {
+                if self.files_changed > 0 {
+                    self.files_changed.to_string()
+                } else {
+                    String::new()
+                }
+            }
+            WorkColumn::Diff => match (self.lines_added, self.lines_removed) {
+                (0, 0) => String::new(),
+                (a, 0) => format!("+{a}"),
+                (0, r) => format!("-{r}"),
+                (a, r) => format!("+{a}/-{r}"),
+            },
+            WorkColumn::CommitsAhead => {
+                if self.commits_ahead > 0 {
+                    format!("+{}", self.commits_ahead)
+                } else {
+                    String::new()
+                }
+            }
+            WorkColumn::CommitsBehind => {
+                if self.commits_behind > 0 {
+                    format!("-{}", self.commits_behind)
+                } else {
+                    String::new()
+                }
+            }
             WorkColumn::LastCommitAge => self
                 .last_commit_age_ms
                 .map(format_data_age)
@@ -245,7 +270,7 @@ impl WorkRowView {
                 if self.conflicts > 0 {
                     format!("!{}", self.conflicts)
                 } else {
-                    "0".to_owned()
+                    String::new()
                 }
             }
             WorkColumn::Progress => self.progress_text.clone(),
@@ -406,8 +431,9 @@ fn compare_rows(a: &WorkRowView, b: &WorkRowView, col: WorkColumn) -> std::cmp::
         WorkColumn::Repo => a.repo.cmp(&b.repo),
         WorkColumn::Branch => a.branch.cmp(&b.branch),
         WorkColumn::FilesChanged => a.files_changed.cmp(&b.files_changed),
-        WorkColumn::LinesAdded => a.lines_added.cmp(&b.lines_added),
-        WorkColumn::LinesRemoved => a.lines_removed.cmp(&b.lines_removed),
+        WorkColumn::Diff => {
+            (a.lines_added + a.lines_removed).cmp(&(b.lines_added + b.lines_removed))
+        }
         WorkColumn::CommitsAhead => a.commits_ahead.cmp(&b.commits_ahead),
         WorkColumn::CommitsBehind => a.commits_behind.cmp(&b.commits_behind),
         WorkColumn::LastCommitAge => a
@@ -475,14 +501,27 @@ pub fn render_work_table(
             .add_modifier(Modifier::BOLD),
     );
 
-    // Compute fitting columns within width (never overflow, report +Nc when columns don't fit).
+    // Compute fitting columns within width: drop empty columns FIRST before hiding any
+    // populated column behind `+Nc`.
     let all_vis = state.visible_columns();
+    let populated_vis: Vec<WorkColumn> = if rows.is_empty() {
+        all_vis.clone()
+    } else {
+        all_vis
+            .iter()
+            .copied()
+            .filter(|&col| {
+                !col.droppable_when_empty()
+                    || rows.iter().any(|r| !r.cell_text(col).trim().is_empty())
+            })
+            .collect()
+    };
     let mut fitted: Vec<(WorkColumn, u16, u16)> = Vec::new(); // (col, x, width)
     let mut cur_x = 1u16;
-    let reserve_overflow = 6u16;
-    for (idx, col) in all_vis.iter().copied().enumerate() {
+    let reserve_overflow = 5u16;
+    for (idx, col) in populated_vis.iter().copied().enumerate() {
         let w = state.col_width(col);
-        let remaining_after = all_vis.len().saturating_sub(idx + 1);
+        let remaining_after = populated_vis.len().saturating_sub(idx + 1);
         let right_limit = if remaining_after > 0 {
             size.width.saturating_sub(reserve_overflow)
         } else {
@@ -498,7 +537,33 @@ pub fn render_work_table(
             break;
         }
     }
-    let hidden_fit_count = all_vis.len().saturating_sub(fitted.len());
+    let hidden_fit_count = populated_vis.len().saturating_sub(fitted.len());
+
+    // Distribute spare horizontal space (after reserving room for `+Nc` if any) into flexible
+    // text columns (`Title`, `Branch`, `Machine`) so no right-hand strip is wasted.
+    let badge_reserve = if hidden_fit_count > 0 { 5u16 } else { 0u16 };
+    let mut spare = size
+        .width
+        .saturating_sub(cur_x.saturating_add(badge_reserve));
+    for target in [WorkColumn::Title, WorkColumn::Branch, WorkColumn::Machine] {
+        if spare == 0 {
+            break;
+        }
+        if let Some(pos) = fitted.iter().position(|(c, _, _)| *c == target) {
+            let bonus = spare.min(6);
+            if let Some(slot) = fitted.get_mut(pos) {
+                slot.2 = slot.2.saturating_add(bonus);
+            }
+            spare = spare.saturating_sub(bonus);
+        }
+    }
+    // Recompute x offsets cleanly after any bonus width.
+    let mut x_cursor = 1u16;
+    for slot in &mut fitted {
+        slot.1 = x_cursor;
+        x_cursor = x_cursor.saturating_add(slot.2 + 1);
+    }
+    cur_x = x_cursor;
 
     // Row 1: sticky column headers
     let col_hdr_style = Style::default()
@@ -589,8 +654,11 @@ pub fn render_work_table(
                         WorkColumn::Class => row.class_color.unwrap_or(row_fg),
                         WorkColumn::State => state_color(&row.state, theme),
                         WorkColumn::Conflicts if row.conflicts > 0 => theme.crit(),
-                        WorkColumn::LinesAdded if row.lines_added > 0 => theme.ok(),
-                        WorkColumn::LinesRemoved if row.lines_removed > 0 => theme.warn(),
+                        WorkColumn::Diff if row.lines_added > 0 && row.lines_removed == 0 => {
+                            theme.ok()
+                        }
+                        WorkColumn::Diff if row.lines_removed > row.lines_added => theme.warn(),
+                        WorkColumn::Diff if row.lines_added > 0 => theme.ok(),
                         WorkColumn::Machine if row.machine_stale => theme.warn(),
                         WorkColumn::Sidetrack if row.sidetrack_text.starts_with("sidetrack") => {
                             theme.warn()

@@ -316,3 +316,175 @@ fn m24_gate_sigkill_and_restart_loses_at_most_one_second() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Review fixes (1)-(4): verify `tuifana herd --socket` against a schema-faithful herdr 0.9.1
+/// server with 5 agents shows `live` and all 5 agents, while a rejecting/malformed server NEVER
+/// shows `live` and displays the exact herdr error text on the panels.
+#[cfg(unix)]
+#[test]
+fn m24_gate_herd_cli_verifies_protocol22_envelope_and_shows_errors_honestly() {
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::net::UnixListener;
+
+    let dir = unique_tmp_dir("herd-proto22");
+    let ok_sock = dir.join("herdr-ok.sock");
+    let bad_sock = dir.join("herdr-bad.sock");
+    let bin = env!("CARGO_BIN_EXE_tuifana");
+
+    // 1. Valid schema-faithful herdr 0.9.1 server with 5 agents.
+    let ok_listener = UnixListener::bind(&ok_sock).expect("bind ok sock");
+    let ok_server = std::thread::spawn(move || {
+        if let Ok((stream, _)) = ok_listener.accept() {
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut writer = stream;
+
+            let mut line1 = String::new();
+            let _ = reader.read_line(&mut line1);
+            let req1: serde_json::Value = serde_json::from_str(&line1).expect("snap req");
+            assert_eq!(req1["method"], "session.snapshot");
+            let snap_resp = serde_json::json!({
+                "id": req1["id"],
+                "result": {
+                    "type": "session_snapshot",
+                    "snapshot": {
+                        "version": "0.9.1",
+                        "protocol": 22,
+                        "workspaces": [{"workspace_id": "ws-1", "number": 1, "label": "prod-ops", "focused": true, "pane_count": 5, "tab_count": 1, "active_tab_id": "tab-1", "agent_status": "working"}],
+                        "tabs": [{"tab_id": "tab-1", "workspace_id": "ws-1", "label": "agents", "pane_count": 5}],
+                        "panes": [],
+                        "layouts": [],
+                        "agents": [
+                            {"terminal_id": "t1", "agent": "claude", "agent_status": "working", "name": "alpha-one", "pane_id": "p1", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp", "terminal_title": "claude", "focused": true, "revision": 1, "state_change_seq": 1},
+                            {"terminal_id": "t2", "agent": "codex", "agent_status": "working", "name": "beta-two", "pane_id": "p2", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp", "terminal_title": "codex", "focused": false, "revision": 1, "state_change_seq": 1},
+                            {"terminal_id": "t3", "agent": "kiro", "agent_status": "blocked", "name": "gamma-three", "pane_id": "p3", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp", "terminal_title": "kiro", "focused": false, "revision": 1, "state_change_seq": 1},
+                            {"terminal_id": "t4", "agent": "antigravity", "agent_status": "idle", "name": "delta-four", "pane_id": "p4", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp", "terminal_title": "agy", "focused": false, "revision": 1, "state_change_seq": 1},
+                            {"terminal_id": "t5", "agent": "opencode", "agent_status": "done", "name": "epsilon-five", "pane_id": "p5", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp", "terminal_title": "oc", "focused": false, "revision": 1, "state_change_seq": 1}
+                        ]
+                    }
+                }
+            });
+            let _ = writer.write_all(format!("{snap_resp}\n").as_bytes());
+            let _ = writer.flush();
+
+            let mut line2 = String::new();
+            let _ = reader.read_line(&mut line2);
+            let req2: serde_json::Value = serde_json::from_str(&line2).expect("sub req");
+            assert_eq!(req2["method"], "events.subscribe");
+            // Enforce real herdr rule: every pane.agent_status_changed MUST carry pane_id!
+            let subs = req2["params"]["subscriptions"]
+                .as_array()
+                .expect("subs array");
+            let mut per_pane_count = 0usize;
+            for s in subs {
+                if s["type"] == "pane.agent_status_changed" {
+                    assert!(
+                        s["pane_id"].as_str().is_some_and(|p| !p.is_empty()),
+                        "pane.agent_status_changed must include pane_id"
+                    );
+                    per_pane_count += 1;
+                }
+            }
+            assert_eq!(
+                per_pane_count, 5,
+                "must subscribe per-pane for all 5 agents"
+            );
+            let sub_resp = serde_json::json!({
+                "id": req2["id"],
+                "result": {"type": "subscription_started"}
+            });
+            let _ = writer.write_all(format!("{sub_resp}\n").as_bytes());
+            let _ = writer.flush();
+        }
+    });
+
+    let ok_out = Command::new(bin)
+        .args([
+            "herd",
+            "--socket",
+            ok_sock.to_str().expect("ok sock"),
+            "--once",
+            "--format",
+            "text",
+            "--width",
+            "120",
+        ])
+        .output()
+        .expect("run tuifana herd ok");
+    let _ = ok_server.join();
+    assert!(ok_out.status.success());
+    let ok_txt = String::from_utf8_lossy(&ok_out.stdout);
+    assert!(
+        ok_txt.contains("live"),
+        "verified snapshot+subscription must show live:\n{ok_txt}"
+    );
+    assert!(ok_txt.contains("alpha-one"), "must show agent 1:\n{ok_txt}");
+    assert!(
+        ok_txt.contains("gamma-three"),
+        "must show blocked agent 3:\n{ok_txt}"
+    );
+
+    // 2. Rejecting herdr server (rejects events.subscribe with invalid_request).
+    let bad_listener = UnixListener::bind(&bad_sock).expect("bind bad sock");
+    let bad_server = std::thread::spawn(move || {
+        if let Ok((stream, _)) = bad_listener.accept() {
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut writer = stream;
+            let mut line1 = String::new();
+            let _ = reader.read_line(&mut line1);
+            let req1: serde_json::Value = serde_json::from_str(&line1).expect("snap req");
+            let snap_resp = serde_json::json!({
+                "id": req1["id"],
+                "result": {
+                    "type": "session_snapshot",
+                    "snapshot": {
+                        "version": "0.9.1",
+                        "protocol": 22,
+                        "workspaces": [],
+                        "tabs": [],
+                        "panes": [],
+                        "layouts": [],
+                        "agents": []
+                    }
+                }
+            });
+            let _ = writer.write_all(format!("{snap_resp}\n").as_bytes());
+            let _ = writer.flush();
+
+            let mut line2 = String::new();
+            let _ = reader.read_line(&mut line2);
+            let err_resp = serde_json::json!({
+                "id": "",
+                "error": {"code": "invalid_request", "message": "missing field pane_id"}
+            });
+            let _ = writer.write_all(format!("{err_resp}\n").as_bytes());
+            let _ = writer.flush();
+        }
+    });
+
+    let bad_out = Command::new(bin)
+        .args([
+            "herd",
+            "--socket",
+            bad_sock.to_str().expect("bad sock"),
+            "--once",
+            "--format",
+            "text",
+            "--width",
+            "120",
+        ])
+        .output()
+        .expect("run tuifana herd bad");
+    let _ = bad_server.join();
+    assert!(bad_out.status.success());
+    let bad_txt = String::from_utf8_lossy(&bad_out.stdout);
+    assert!(
+        !bad_txt.contains("● live"),
+        "rejected subscription must NEVER show live:\n{bad_txt}"
+    );
+    assert!(
+        bad_txt.contains("herdr error") && bad_txt.contains("invalid_request"),
+        "rejected subscription must display visible herdr error text on panels:\n{bad_txt}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

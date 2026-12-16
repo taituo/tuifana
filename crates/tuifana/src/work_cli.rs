@@ -16,6 +16,7 @@ use tuifana_render::{
     ColorMode, Theme, ThemeName, buffer_to_ansi, buffer_to_plain_text, buffer_to_svg,
 };
 use tuifana_source::git_facts::{SafeGitConfig, inspect_git_worktree_safe};
+use tuifana_source::herdr::{default_herdr_socket_path, fetch_herdr_snapshot};
 use tuifana_source::work_remote::{MultiMachineWorkSync, RemoteMachineSpec};
 use tuifana_store::{
     AutoPage, ClassSuggestion, DEFAULT_CLASS_CONFIDENCE_THRESHOLD, NoteAuthor, NoteLink, WorkClass,
@@ -39,6 +40,8 @@ pub struct WorkCmdArgs<'a> {
     pub db: Option<PathBuf>,
     pub demo: bool,
     pub once: bool,
+    pub herdr_socket: Option<PathBuf>,
+    pub no_herdr: bool,
     pub notes_mode: &'a str,
     pub sort: &'a str,
     pub desc: bool,
@@ -138,6 +141,27 @@ pub fn cmd_work(args: WorkCmdArgs<'_>) -> Result<(), String> {
         let db_path = args.db.unwrap_or_else(default_work_db_path);
         WorkStore::open(&db_path).map_err(|e| format!("failed to open work store: {e}"))?
     };
+
+    // Automatically populate rows from live herdr agents joined with safe read-only git worktree
+    // facts (no `--scan-repo` needed). If herdr socket is absent, proceed quietly with stored rows.
+    let mut herdr_notice: Option<String> = None;
+    if !args.demo && !args.no_herdr {
+        let herdr_sock = args.herdr_socket.unwrap_or_else(default_herdr_socket_path);
+        if herdr_sock.exists() {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| format!("tokio runtime failed: {e}"))?;
+            match rt.block_on(fetch_herdr_snapshot(&herdr_sock)) {
+                Ok(snap) => {
+                    ingest_herdr_snapshot_into_work_store(&mut store, &snap, now_ms)?;
+                }
+                Err(e) => {
+                    herdr_notice = Some(format!("herdr error: {e}"));
+                }
+            }
+        }
+    }
 
     // Safe read-only git scan for any requested `--scan-repo` directories.
     for (idx, repo_path) in args.scan_repos.iter().enumerate() {
@@ -353,10 +377,15 @@ pub fn cmd_work(args: WorkCmdArgs<'_>) -> Result<(), String> {
         NotesLayoutMode::Cards
     };
 
-    let board_title = active_page
+    let base_title = active_page
         .as_ref()
         .map(|p| format!("TUIFANA Work — {}", p.title))
         .unwrap_or_else(|| "TUIFANA Work".to_owned());
+    let board_title = if let Some(ref err) = herdr_notice {
+        format!("{base_title}  [{err}]")
+    } else {
+        base_title
+    };
 
     if args.once {
         let entries = build_work_display_entries(&row_views, &table_state);
@@ -667,6 +696,198 @@ fn seed_demo_work_store(now_ms: i64) -> Result<WorkStore, String> {
     );
 
     Ok(store)
+}
+
+fn ingest_herdr_snapshot_into_work_store(
+    store: &mut WorkStore,
+    snap: &tuifana_source::herdr::SessionSnapshot,
+    now_ms: i64,
+) -> Result<(), String> {
+    use std::collections::{BTreeSet, HashMap};
+    use tuifana_source::git_facts::GitWorktreeFacts;
+
+    let ws_map: HashMap<&str, &tuifana_source::herdr::WorkspaceInfo> = snap
+        .workspaces
+        .iter()
+        .map(|w| (w.workspace_id.as_str(), w))
+        .collect();
+
+    // Cache safe read-only git inspection per checkout directory so multiple agents in the same
+    // worktree do not re-run git unnecessarily.
+    let mut git_cache: HashMap<String, Option<GitWorktreeFacts>> = HashMap::new();
+    let mut inspect_cached = |dir: &str| -> Option<GitWorktreeFacts> {
+        if let Some(cached) = git_cache.get(dir) {
+            return cached.clone();
+        }
+        let path = Path::new(dir);
+        let res = if path.is_dir() {
+            inspect_git_worktree_safe(path, SafeGitConfig::default()).ok()
+        } else {
+            None
+        };
+        git_cache.insert(dir.to_owned(), res.clone());
+        res
+    };
+
+    let mut seen_panes: BTreeSet<String> = BTreeSet::new();
+    let mut workspaces_with_agents: BTreeSet<String> = BTreeSet::new();
+
+    for agent in &snap.agents {
+        seen_panes.insert(agent.pane_id.clone());
+        workspaces_with_agents.insert(agent.workspace_id.clone());
+        let ws = ws_map.get(agent.workspace_id.as_str()).copied();
+
+        let dir_candidate = agent.effective_cwd().or_else(|| {
+            ws.and_then(|w| w.worktree.as_ref())
+                .map(|wt| wt.effective_path())
+                .filter(|p| !p.is_empty())
+        });
+        let git = dir_candidate.and_then(&mut inspect_cached);
+
+        let mut item = WorkItem::new(
+            format!("herdr:{}", agent.pane_id),
+            agent.display_label(),
+            now_ms,
+        );
+        item.kind = WorkItemKind::AgentWorktree;
+        item.state = agent.agent_status.as_str().to_owned();
+        item.agent = agent.agent_kind();
+        item.pane_id = Some(agent.pane_id.clone());
+        item.machine = "local".to_owned();
+        item.workspace = ws
+            .map(|w| {
+                if w.label.is_empty() {
+                    w.workspace_id.clone()
+                } else {
+                    w.label.clone()
+                }
+            })
+            .unwrap_or_else(|| agent.workspace_id.clone());
+
+        if let Some(ref f) = git {
+            item.repo = f.repo_name.clone();
+            item.branch = f.branch.clone();
+            item.files_changed = f.files_changed;
+            item.lines_added = f.lines_added;
+            item.lines_removed = f.lines_removed;
+            item.commits_ahead = f.commits_ahead;
+            item.commits_behind = f.commits_behind;
+            item.last_commit_ms = f.last_commit_ms;
+            item.conflicts = f.conflicts;
+        } else if let Some(wt) = ws.and_then(|w| w.worktree.as_ref()) {
+            item.repo = wt.effective_label().to_owned();
+            if let Some(ref b) = wt.branch {
+                item.branch = b.clone();
+            }
+        }
+        store
+            .upsert_work_item(&item)
+            .map_err(|e| format!("upsert herdr agent work item failed: {e}"))?;
+    }
+
+    // Also include agent-bearing panes if not already covered by `snap.agents`.
+    for pane in &snap.panes {
+        if seen_panes.contains(&pane.pane_id) {
+            continue;
+        }
+        let kind = pane.display_agent.clone().or_else(|| pane.agent.clone());
+        if kind.is_none() {
+            continue;
+        }
+        workspaces_with_agents.insert(pane.workspace_id.clone());
+        let ws = ws_map.get(pane.workspace_id.as_str()).copied();
+        let dir_candidate = pane
+            .foreground_cwd
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| pane.cwd.as_deref().filter(|s| !s.trim().is_empty()))
+            .or_else(|| {
+                ws.and_then(|w| w.worktree.as_ref())
+                    .map(|wt| wt.effective_path())
+                    .filter(|p| !p.is_empty())
+            });
+        let git = dir_candidate.and_then(&mut inspect_cached);
+        let title = pane
+            .title
+            .as_deref()
+            .or(pane.label.as_deref())
+            .or(pane.terminal_title_stripped.as_deref())
+            .or(pane.terminal_title.as_deref())
+            .unwrap_or(&pane.pane_id);
+        let mut item = WorkItem::new(format!("herdr:{}", pane.pane_id), title, now_ms);
+        item.kind = WorkItemKind::AgentWorktree;
+        item.state = pane
+            .agent_status
+            .unwrap_or(tuifana_source::herdr::AgentStatus::Unknown)
+            .as_str()
+            .to_owned();
+        item.agent = kind;
+        item.pane_id = Some(pane.pane_id.clone());
+        item.machine = "local".to_owned();
+        item.workspace = ws
+            .map(|w| w.label.clone())
+            .unwrap_or_else(|| pane.workspace_id.clone());
+        if let Some(ref f) = git {
+            item.repo = f.repo_name.clone();
+            item.branch = f.branch.clone();
+            item.files_changed = f.files_changed;
+            item.lines_added = f.lines_added;
+            item.lines_removed = f.lines_removed;
+            item.commits_ahead = f.commits_ahead;
+            item.commits_behind = f.commits_behind;
+            item.last_commit_ms = f.last_commit_ms;
+            item.conflicts = f.conflicts;
+        }
+        store
+            .upsert_work_item(&item)
+            .map_err(|e| format!("upsert herdr pane work item failed: {e}"))?;
+    }
+
+    // Finally, include workspaces that have a worktree without an active agent.
+    for ws in &snap.workspaces {
+        if workspaces_with_agents.contains(&ws.workspace_id) {
+            continue;
+        }
+        let Some(ref wt) = ws.worktree else {
+            continue;
+        };
+        let eff_path = wt.effective_path();
+        if eff_path.is_empty() {
+            continue;
+        }
+        let git = inspect_cached(eff_path);
+        let mut item = WorkItem::new(
+            format!("herdr-ws:{}", ws.workspace_id),
+            if ws.label.is_empty() {
+                wt.effective_label().to_owned()
+            } else {
+                ws.label.clone()
+            },
+            now_ms,
+        );
+        item.kind = WorkItemKind::WorktreeOnly;
+        item.state = "idle".to_owned();
+        item.machine = "local".to_owned();
+        item.workspace = ws.label.clone();
+        if let Some(ref f) = git {
+            item.repo = f.repo_name.clone();
+            item.branch = f.branch.clone();
+            item.files_changed = f.files_changed;
+            item.lines_added = f.lines_added;
+            item.lines_removed = f.lines_removed;
+            item.commits_ahead = f.commits_ahead;
+            item.commits_behind = f.commits_behind;
+            item.last_commit_ms = f.last_commit_ms;
+            item.conflicts = f.conflicts;
+        } else {
+            item.repo = wt.effective_label().to_owned();
+        }
+        store
+            .upsert_work_item(&item)
+            .map_err(|e| format!("upsert herdr worktree item failed: {e}"))?;
+    }
+
+    Ok(())
 }
 
 fn now_epoch_ms() -> i64 {
