@@ -1,0 +1,219 @@
+{
+  "uid": "tuifana-herd",
+  "title": "TUIFANA Herd — Live Agents & Workspaces",
+  "tags": ["tuifana", "herdr", "agents"],
+  "schemaVersion": 39,
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 100,
+      "type": "row",
+      "title": "Fleet Overview",
+      "collapsed": false,
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 1 }
+    },
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Agent States & Transitions/h",
+      "gridPos": { "x": 0, "y": 1, "w": 24, "h": 5 },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": { "calcs": ["lastNotNull"] }
+      },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "decimals": 0 },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Working" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Blocked" },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "value": null, "color": "green" },
+                    { "value": 1, "color": "red" }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [{ "refId": "A", "expr": "herdr:summary_stats" }]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Agents by State Over Time",
+      "gridPos": { "x": 0, "y": 6, "w": 16, "h": 8 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 25,
+            "stacking": { "mode": "normal" }
+          }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "working" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }] },
+          { "matcher": { "id": "byName", "options": "blocked" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }] },
+          { "matcher": { "id": "byName", "options": "idle" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "yellow" } }] },
+          { "matcher": { "id": "byName", "options": "done" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }] }
+        ]
+      },
+      "targets": [{ "refId": "A", "expr": "herdr:agents_by_state" }]
+    },
+    {
+      "id": 3,
+      "type": "bargauge",
+      "title": "Blocked Agent Wait Time",
+      "gridPos": { "x": 16, "y": 6, "w": 8, "h": 8 },
+      "options": { "displayMode": "gradient", "orientation": "horizontal" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "value": null, "color": "green" },
+              { "value": 120, "color": "yellow" },
+              { "value": 300, "color": "red" }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "herdr:blocked_wait" }]
+    },
+    {
+      "id": 4,
+      "type": "state-timeline",
+      "title": "Agent State Transitions",
+      "gridPos": { "x": 0, "y": 14, "w": 14, "h": 7 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "working": { "text": "WORKING", "color": "green" },
+                "blocked": { "text": "BLOCKED", "color": "red" },
+                "idle": { "text": "IDLE", "color": "yellow" },
+                "done": { "text": "DONE", "color": "blue" }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "herdr:agent_states_timeline" }]
+    },
+    {
+      "id": 5,
+      "type": "piechart",
+      "title": "Agents by Kind",
+      "gridPos": { "x": 14, "y": 14, "w": 10, "h": 7 },
+      "options": {
+        "pieType": "donut",
+        "reduceOptions": { "values": true, "calcs": ["lastNotNull"] }
+      },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "decimals": 0 },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "herdr:agents_by_kind" }]
+    },
+    {
+      "id": 101,
+      "type": "row",
+      "title": "Workspaces, Time-in-State & Worktrees",
+      "collapsed": false,
+      "gridPos": { "x": 0, "y": 21, "w": 24, "h": 1 }
+    },
+    {
+      "id": 6,
+      "type": "barchart",
+      "title": "Time in State by Workspace (min)",
+      "gridPos": { "x": 0, "y": 22, "w": 12, "h": 8 },
+      "options": {
+        "orientation": "vertical",
+        "stacking": "normal",
+        "showValue": "never",
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" }
+      },
+      "fieldConfig": {
+        "defaults": { "unit": "m", "min": 0 },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "working" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }] },
+          { "matcher": { "id": "byName", "options": "blocked" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }] },
+          { "matcher": { "id": "byName", "options": "idle" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "yellow" } }] },
+          { "matcher": { "id": "byName", "options": "done" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }] }
+        ]
+      },
+      "targets": [{ "refId": "A", "expr": "herdr:time_in_state" }]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "State Changes per Hour",
+      "gridPos": { "x": 12, "y": 22, "w": 12, "h": 8 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": { "drawStyle": "bars", "fillOpacity": 60 }
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "herdr:state_changes_per_hour" }]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Workspaces (Tabs, Panes & Active Agents)",
+      "gridPos": { "x": 0, "y": 30, "w": 13, "h": 7 },
+      "options": { "sortBy": [{ "displayName": "Blocked", "desc": true }] },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Blocked" },
+            "properties": [
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "value": null, "color": "green" },
+                    { "value": 1, "color": "red" }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [{ "refId": "A", "expr": "herdr:workspace_overview" }]
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Worktrees",
+      "gridPos": { "x": 13, "y": 30, "w": 11, "h": 7 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "herdr:worktrees" }]
+    }
+  ]
+}

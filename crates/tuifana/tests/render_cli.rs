@@ -158,3 +158,41 @@ fn tuifana_render_loads_dashboard_and_recorded_frames_as_svg_and_text() {
     assert!(svg.contains("#4DE1C1"));
     assert!(svg.ends_with("</svg>\n"));
 }
+
+#[test]
+fn tuifana_herd_demo_renders_cleanly_and_honors_hide_names() {
+    let bin = env!("CARGO_BIN_EXE_tuifana");
+    let shown = Command::new(bin)
+        .args([
+            "herd", "--demo", "--once", "--width", "120", "--format", "text",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        shown.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&shown.stderr)
+    );
+    let txt = String::from_utf8(shown.stdout).unwrap();
+    assert!(txt.contains("TUIFANA Herd"));
+    assert!(txt.contains("nordshop-api"));
+    assert!(txt.contains("Agents by Kind"));
+
+    let hidden = Command::new(bin)
+        .args([
+            "herd",
+            "--demo",
+            "--once",
+            "--hide-names",
+            "--width",
+            "120",
+            "--format",
+            "text",
+        ])
+        .output()
+        .unwrap();
+    assert!(hidden.status.success());
+    let htxt = String::from_utf8(hidden.stdout).unwrap();
+    assert!(!htxt.contains("nordshop-api"));
+    assert!(htxt.contains("ws-1"));
+}

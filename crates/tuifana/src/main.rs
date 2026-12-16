@@ -112,6 +112,36 @@ enum Commands {
         #[arg(long, default_value_t = DEFAULT_STORY_SEED)]
         seed: u64,
     },
+    /// Open the live herdr fleet dashboard (examples/herd.json) with zero setup.
+    Herd {
+        /// Optional herdr Unix socket path (defaults to HERDR_SOCKET_PATH or default socket).
+        #[arg(long)]
+        socket: Option<PathBuf>,
+        /// Anonymize workspace and agent names into opaque aliases (ws-1, agent-1).
+        #[arg(long)]
+        hide_names: bool,
+        /// Use deterministic synthetic herd data (useful when no live herdr daemon is running).
+        #[arg(long)]
+        demo: bool,
+        /// Render one frame to stdout and exit instead of launching the interactive TUI.
+        #[arg(long)]
+        once: bool,
+        /// Output width in columns (used with --once).
+        #[arg(long, default_value_t = 120)]
+        width: u16,
+        /// Output height in rows (used with --once; omit to fit all panels).
+        #[arg(long)]
+        height: Option<u16>,
+        /// Theme name: kaamos, paper, or mono.
+        #[arg(long, default_value = "kaamos")]
+        theme: String,
+        /// Output format (used with --once): ansi, text, or svg.
+        #[arg(long, value_enum, default_value_t = RenderFormat::Ansi)]
+        format: RenderFormat,
+        /// Color capability override: auto, truecolor, 256, 16, or none.
+        #[arg(long, default_value = "auto")]
+        color_mode: String,
+    },
     /// Accept metrics over a 0600 Unix socket and optional 127.0.0.1 HTTP (with bearer token from env).
     Listen {
         /// SQLite WAL database path for unified metrics storage.
@@ -222,6 +252,27 @@ fn run(cli: Cli) -> Result<(), String> {
             out,
             seed,
         } => cmd_export_frames(&dashboard, &out, seed),
+        Commands::Herd {
+            socket,
+            hide_names,
+            demo,
+            once,
+            width,
+            height,
+            theme,
+            format,
+            color_mode,
+        } => cmd_herd(HerdCmdArgs {
+            socket,
+            hide_names,
+            demo,
+            once,
+            width,
+            height,
+            theme: &theme,
+            format,
+            color_mode: &color_mode,
+        }),
         Commands::Listen {
             db,
             socket,
@@ -246,6 +297,125 @@ fn run(cli: Cli) -> Result<(), String> {
             max_mb,
         ),
     }
+}
+
+struct HerdCmdArgs<'a> {
+    socket: Option<PathBuf>,
+    hide_names: bool,
+    demo: bool,
+    once: bool,
+    width: u16,
+    height: Option<u16>,
+    theme: &'a str,
+    format: RenderFormat,
+    color_mode: &'a str,
+}
+
+const HERD_DASHBOARD_JSON: &str = include_str!("../../../examples/herd.json");
+
+fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
+    use tuifana_source::herdr::{
+        HerdrStateTracker, default_herdr_socket_path, demo_herd_tracker, fetch_herdr_snapshot,
+    };
+
+    let theme_name = ThemeName::parse(args.theme).ok_or_else(|| {
+        format!(
+            "unknown theme '{}' (expected kaamos, paper, or mono)",
+            args.theme
+        )
+    })?;
+    let color_mode = resolve_color_mode(
+        args.color_mode,
+        theme_name,
+        if args.once { Some(args.format) } else { None },
+    )?;
+    let theme = Theme::from_name(theme_name, color_mode);
+
+    let dash = parse_dashboard_json(HERD_DASHBOARD_JSON)
+        .map_err(|e| format!("failed to parse built-in herd dashboard: {e}"))?;
+
+    let (tracker, range) = if args.demo {
+        demo_herd_tracker(args.hide_names)
+    } else {
+        let sock = args.socket.unwrap_or_else(default_herdr_socket_path);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("tokio runtime failed: {e}"))?;
+        let snap = rt
+            .block_on(fetch_herdr_snapshot(&sock))
+            .map_err(|e| format!("{e} (pass --demo to preview without a live herdr socket)"))?;
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(DEMO_NOW_MS);
+        let mut trk = HerdrStateTracker::new(args.hide_names);
+        let _ = trk.apply_snapshot(&snap, now_ms);
+        (
+            trk,
+            TimeRange::new(now_ms.saturating_sub(3_600_000), now_ms),
+        )
+    };
+
+    let mut frames_by_panel = BTreeMap::new();
+    for panel in &dash.panels {
+        if panel.panel_type != PanelType::Row {
+            frames_by_panel.insert(panel.id, tracker.query_panel(panel, range));
+        }
+    }
+
+    if args.once {
+        let collapsed = BTreeSet::new();
+        let (_, content_h) = layout_dashboard_grid(&dash.panels, args.width.max(20), &collapsed);
+        let total_h = args
+            .height
+            .unwrap_or_else(|| content_h.saturating_add(2))
+            .max(6);
+        let errors = BTreeMap::new();
+        let marked = BTreeSet::new();
+        let hidden = BTreeMap::new();
+        let isolated = BTreeMap::new();
+        let focused_panel = dash
+            .panels
+            .iter()
+            .find(|p| p.panel_type != PanelType::Row)
+            .map(|p| p.id);
+        let out = render_dashboard(&DashboardRenderInput {
+            dashboard: &dash,
+            frames_by_panel: &frames_by_panel,
+            errors_by_panel: &errors,
+            theme: &theme,
+            size: Size::new(args.width.max(20), total_h),
+            time_range: range,
+            now_ms: range.to_ms,
+            data_updated_ms: Some(range.to_ms),
+            stream_mode: if args.demo {
+                StreamMode::Static
+            } else {
+                StreamMode::Live
+            },
+            focused_panel,
+            marked_panels: &marked,
+            collapsed_rows: &collapsed,
+            scroll_y: 0,
+            crosshair_time_ms: None,
+            hover_pos: None,
+            hidden_series_by_panel: &hidden,
+            isolated_series_by_panel: &isolated,
+            key_hints: "",
+            buffer_health: "herdr",
+        });
+        match args.format {
+            RenderFormat::Ansi => print!("{}", buffer_to_ansi(&out.buffer, color_mode)),
+            RenderFormat::Text => print!("{}", buffer_to_plain_text(&out.buffer)),
+            RenderFormat::Svg => print!("{}", buffer_to_svg(&out.buffer, &theme)),
+        }
+        return Ok(());
+    }
+
+    let mut session = SessionState::new(dash, range);
+    session.panel_frames = frames_by_panel;
+    tui::run_tui(session, theme_name, color_mode)
 }
 
 fn cmd_serve(

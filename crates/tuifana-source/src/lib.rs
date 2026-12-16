@@ -3,6 +3,7 @@
 //! Rule: async, tokio.
 
 pub mod demo;
+pub mod herdr;
 pub mod listener;
 pub mod story;
 
