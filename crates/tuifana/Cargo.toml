@@ -23,6 +23,7 @@ signal-hook.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tuifana-agent.workspace = true
+tuifana-classify.workspace = true
 tuifana-core.workspace = true
 tuifana-frame.workspace = true
 tuifana-model.workspace = true

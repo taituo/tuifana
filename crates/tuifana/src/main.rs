@@ -1,6 +1,7 @@
 //! `tuifana` — terminal-native Grafana dashboard viewer CLI and interactive TUI.
 
 mod tui;
+mod work_cli;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use ratatui::layout::Size;
@@ -196,10 +197,99 @@ enum Commands {
         #[arg(long, default_value_t = 2_000)]
         herdr_min_interval_ms: u64,
     },
+    /// Standalone multi-agent Work table and Notes idea board (works with zero Grafana).
+    Work {
+        /// Path to durable SQLite WAL work database (separate from metrics, never evicted).
+        #[arg(long)]
+        db: Option<PathBuf>,
+        /// Preview built-in deterministic multi-machine demo work items and notes.
+        #[arg(long, default_value_t = false)]
+        demo: bool,
+        /// Render one static frame and exit instead of launching the interactive TUI.
+        #[arg(long, default_value_t = false)]
+        once: bool,
+        /// Notes layout mode: cards or list.
+        #[arg(long, default_value = "cards")]
+        notes_mode: String,
+        /// Initial sort column (title, class, class_confidence, state, waiting_time, agent, machine, repo, branch, updated, ...).
+        #[arg(long, default_value = "updated")]
+        sort: String,
+        /// Sort descending.
+        #[arg(long, default_value_t = false)]
+        desc: bool,
+        /// Substring filter across title, class, state, agent, machine, workspace, repo, branch.
+        #[arg(long, default_value = "")]
+        filter: String,
+        /// Optional column to group rows by.
+        #[arg(long)]
+        group_by: Option<String>,
+        /// Optional path to a plain data-only AutoPage JSON filter file.
+        #[arg(long)]
+        page: Option<PathBuf>,
+        /// Repeatable remote machine SSH-forwarded Unix socket (`machine=/path/to/work.sock`).
+        #[arg(long = "remote")]
+        remotes: Vec<String>,
+        /// Repeatable git repository/worktree path to inspect safely (read-only, zero hooks/filters).
+        #[arg(long = "scan-repo")]
+        scan_repos: Vec<PathBuf>,
+        /// Export the durable work store as JSON to stdout and exit.
+        #[arg(long, default_value_t = false)]
+        export_json: bool,
+        /// Export the durable work store as Markdown to stdout and exit.
+        #[arg(long, default_value_t = false)]
+        export_md: bool,
+        /// Viewport width in terminal cells (for --once).
+        #[arg(long, default_value_t = 130)]
+        width: u16,
+        /// Viewport height in terminal cells (for --once).
+        #[arg(long, default_value_t = 34)]
+        height: u16,
+        /// Theme name: kaamos, paper, or mono.
+        #[arg(long, default_value = "kaamos")]
+        theme: String,
+        /// Output format for --once: ansi, text, or svg.
+        #[arg(long, value_enum, default_value_t = RenderFormat::Ansi)]
+        format: RenderFormat,
+        /// Color mode override: auto, truecolor, 256, 16, or none.
+        #[arg(long, default_value = "auto")]
+        color_mode: String,
+    },
+    /// Add a durable note card to the Work idea board (committed with synchronous = FULL).
+    Note {
+        /// Short note text.
+        text: String,
+        /// Path to durable SQLite WAL work database.
+        #[arg(long)]
+        db: Option<PathBuf>,
+        /// Idea board column name (e.g. inbox, next, parked, done).
+        #[arg(long, default_value = "inbox")]
+        column: String,
+        /// Author as an agent name (omit to record as person).
+        #[arg(long)]
+        agent: Option<String>,
+        /// Optional explicit note ID.
+        #[arg(long)]
+        id: Option<String>,
+        /// Link note to a work item ID.
+        #[arg(long)]
+        link_work: Option<String>,
+        /// Link note to a dashboard panel ID.
+        #[arg(long)]
+        link_panel: Option<String>,
+        /// Link note to a git commit SHA.
+        #[arg(long)]
+        link_commit: Option<String>,
+        /// Link note to a URL.
+        #[arg(long)]
+        link_url: Option<String>,
+        /// Print saved note as JSON (wrapped in agent data-only envelope).
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
-enum RenderFormat {
+pub(crate) enum RenderFormat {
     Ansi,
     Text,
     Svg,
@@ -326,6 +416,68 @@ fn run(cli: Cli) -> Result<(), String> {
             herdr_socket,
             herdr_ttl_ms,
             herdr_min_interval_ms,
+        }),
+        Commands::Work {
+            db,
+            demo,
+            once,
+            notes_mode,
+            sort,
+            desc,
+            filter,
+            group_by,
+            page,
+            remotes,
+            scan_repos,
+            export_json,
+            export_md,
+            width,
+            height,
+            theme,
+            format,
+            color_mode,
+        } => work_cli::cmd_work(work_cli::WorkCmdArgs {
+            db,
+            demo,
+            once,
+            notes_mode: &notes_mode,
+            sort: &sort,
+            desc,
+            filter: &filter,
+            group_by: group_by.as_deref(),
+            page,
+            remotes,
+            scan_repos,
+            export_json,
+            export_md,
+            width,
+            height,
+            theme: &theme,
+            format,
+            color_mode: &color_mode,
+        }),
+        Commands::Note {
+            text,
+            db,
+            column,
+            agent,
+            id,
+            link_work,
+            link_panel,
+            link_commit,
+            link_url,
+            json,
+        } => work_cli::cmd_note(work_cli::NoteCmdArgs {
+            db,
+            text: &text,
+            column: &column,
+            agent: agent.as_deref(),
+            id: id.as_deref(),
+            link_work: link_work.as_deref(),
+            link_panel: link_panel.as_deref(),
+            link_commit: link_commit.as_deref(),
+            link_url: link_url.as_deref(),
+            json,
         }),
     }
 }
@@ -862,7 +1014,7 @@ fn select_panel<'a>(
         .find(|p| p.title.to_ascii_lowercase().contains(&lower))
 }
 
-fn resolve_color_mode(
+pub(crate) fn resolve_color_mode(
     arg: &str,
     theme_name: ThemeName,
     format: Option<RenderFormat>,
