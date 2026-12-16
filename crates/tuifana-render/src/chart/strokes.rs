@@ -635,15 +635,21 @@ pub fn draw_stacked_series(
                     cell_lo.get(cx).copied().flatten(),
                     cell_hi.get(cx).copied().flatten(),
                 ) {
-                    let cy_top = norm_to_cell_y(norm_hi, ch);
-                    let cy_bot = norm_to_cell_y(norm_lo, ch);
-                    let (y0, y1) = if cy_top <= cy_bot {
-                        (cy_top, cy_bot)
-                    } else {
-                        (cy_bot, cy_top)
-                    };
-                    for cy in y0..=y1 {
-                        canvas.set_bg(cx, cy, tint);
+                    let lo = norm_lo.min(norm_hi);
+                    let hi = norm_lo.max(norm_hi);
+                    if (hi - lo) <= 1e-9 {
+                        continue;
+                    }
+                    // Align fill edges directly to the braille line coordinates by assigning
+                    // each cell `cy` whose vertical midpoint falls within `[lo, hi]`, so fill
+                    // boundaries never sit one row away from their plotted braille lines.
+                    let py_top = norm_to_pixel_y(hi, ph) as f64;
+                    let py_bot = norm_to_pixel_y(lo, ph) as f64;
+                    for cy in 0..ch {
+                        let cell_mid_py = (cy as f64) * 4.0 + 1.5;
+                        if cell_mid_py >= py_top - 1e-6 && cell_mid_py <= py_bot + 1e-6 {
+                            canvas.set_bg(cx, cy, tint);
+                        }
                     }
                 }
             }

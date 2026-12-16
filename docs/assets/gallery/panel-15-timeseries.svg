@@ -98,40 +98,40 @@
     <text x="692" y="40" fill="#1C2740" data-cell="76,1" data-bg="#0D1424">·</text>
     <text x="89" y="58" fill="#1C2740" data-cell="9,2" data-bg="#0D1424">│</text>
     <text x="314" y="58" fill="#FF9F5A" data-cell="34,2" data-bg="#0D1424">┆</text>
-    <text x="368" y="58" fill="#4DE1C1" data-cell="40,2" data-bg="#0D1424">⡤</text>
-    <text x="377" y="58" fill="#4DE1C1" data-cell="41,2" data-bg="#0D1424">⠤</text>
-    <text x="386" y="58" fill="#4DE1C1" data-cell="42,2" data-bg="#0D1424">⠔</text>
-    <text x="395" y="58" fill="#4DE1C1" data-cell="43,2" data-bg="#0D1424">⠊</text>
-    <text x="404" y="58" fill="#4DE1C1" data-cell="44,2" data-bg="#0D1424">⠉</text>
-    <text x="413" y="58" fill="#4DE1C1" data-cell="45,2" data-bg="#0D1424">⠉</text>
-    <text x="422" y="58" fill="#4DE1C1" data-cell="46,2" data-bg="#0D1424">⠉</text>
-    <text x="431" y="58" fill="#4DE1C1" data-cell="47,2" data-bg="#0D1424">⠒</text>
-    <text x="440" y="58" fill="#4DE1C1" data-cell="48,2" data-bg="#0D1424">⠊</text>
-    <text x="449" y="58" fill="#4DE1C1" data-cell="49,2" data-bg="#0D1424">⠑</text>
-    <text x="458" y="58" fill="#4DE1C1" data-cell="50,2" data-bg="#0D1424">⠤</text>
-    <text x="467" y="58" fill="#4DE1C1" data-cell="51,2" data-bg="#0D1424">⡄</text>
+    <g fill="#4DE1C1" data-cell="40,2" data-bg="#0D1424"><circle cx="370.25" cy="55.25" r="1.5"/><circle cx="374.75" cy="55.25" r="1.5"/><circle cx="370.25" cy="59.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="41,2" data-bg="#0D1424"><circle cx="379.25" cy="55.25" r="1.5"/><circle cx="383.75" cy="55.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="42,2" data-bg="#0D1424"><circle cx="388.25" cy="55.25" r="1.5"/><circle cx="392.75" cy="50.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="43,2" data-bg="#0D1424"><circle cx="397.25" cy="50.75" r="1.5"/><circle cx="401.75" cy="46.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="44,2" data-bg="#0D1424"><circle cx="406.25" cy="46.25" r="1.5"/><circle cx="410.75" cy="46.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="45,2" data-bg="#0D1424"><circle cx="415.25" cy="46.25" r="1.5"/><circle cx="419.75" cy="46.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="46,2" data-bg="#0D1424"><circle cx="424.25" cy="46.25" r="1.5"/><circle cx="428.75" cy="46.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="47,2" data-bg="#0D1424"><circle cx="433.25" cy="50.75" r="1.5"/><circle cx="437.75" cy="50.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="48,2" data-bg="#0D1424"><circle cx="442.25" cy="50.75" r="1.5"/><circle cx="446.75" cy="46.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="49,2" data-bg="#0D1424"><circle cx="451.25" cy="46.25" r="1.5"/><circle cx="455.75" cy="50.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="50,2" data-bg="#0D1424"><circle cx="460.25" cy="55.25" r="1.5"/><circle cx="464.75" cy="55.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="51,2" data-bg="#0D1424"><circle cx="469.25" cy="55.25" r="1.5"/><circle cx="469.25" cy="59.75" r="1.5"/></g>
     <text x="89" y="76" fill="#1C2740" data-cell="9,3" data-bg="#0D1424">│</text>
     <text x="314" y="76" fill="#FF9F5A" data-cell="34,3" data-bg="#0D1424">┆</text>
-    <text x="359" y="76" fill="#4DE1C1" data-cell="39,3" data-bg="#0D1424">⢰</text>
-    <text x="368" y="76" fill="#4DE1C1" data-cell="40,3" data-bg="#0D1424">⠁</text>
-    <text x="467" y="76" fill="#4DE1C1" data-cell="51,3" data-bg="#0D1424">⢱</text>
+    <g fill="#4DE1C1" data-cell="39,3" data-bg="#0D1424"><circle cx="365.75" cy="68.75" r="1.5"/><circle cx="365.75" cy="73.25" r="1.5"/><circle cx="365.75" cy="77.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="40,3" data-bg="#0D1424"><circle cx="370.25" cy="64.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="51,3" data-bg="#0D1424"><circle cx="469.25" cy="64.25" r="1.5"/><circle cx="473.75" cy="68.75" r="1.5"/><circle cx="473.75" cy="73.25" r="1.5"/><circle cx="473.75" cy="77.75" r="1.5"/></g>
     <text x="89" y="94" fill="#1C2740" data-cell="9,4" data-bg="#0D1424">│</text>
     <text x="314" y="94" fill="#FF9F5A" data-cell="34,4" data-bg="#0D1424">┆</text>
-    <text x="359" y="94" fill="#4DE1C1" data-cell="39,4" data-bg="#0D1424">⡎</text>
-    <text x="467" y="94" fill="#4DE1C1" data-cell="51,4" data-bg="#0D1424">⠘</text>
-    <text x="476" y="94" fill="#4DE1C1" data-cell="52,4" data-bg="#0D1424">⡄</text>
+    <g fill="#4DE1C1" data-cell="39,4" data-bg="#0D1424"><circle cx="361.25" cy="86.75" r="1.5"/><circle cx="361.25" cy="91.25" r="1.5"/><circle cx="365.75" cy="82.25" r="1.5"/><circle cx="361.25" cy="95.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="51,4" data-bg="#0D1424"><circle cx="473.75" cy="82.25" r="1.5"/><circle cx="473.75" cy="86.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="52,4" data-bg="#0D1424"><circle cx="478.25" cy="91.25" r="1.5"/><circle cx="478.25" cy="95.75" r="1.5"/></g>
     <text x="89" y="112" fill="#1C2740" data-cell="9,5" data-bg="#0D1424">│</text>
     <text x="314" y="112" fill="#FF9F5A" data-cell="34,5" data-bg="#0D1424">┆</text>
-    <text x="350" y="112" fill="#4DE1C1" data-cell="38,5" data-bg="#0D1424">⡸</text>
+    <g fill="#4DE1C1" data-cell="38,5" data-bg="#0D1424"><circle cx="356.75" cy="100.25" r="1.5"/><circle cx="356.75" cy="104.75" r="1.5"/><circle cx="356.75" cy="109.25" r="1.5"/><circle cx="352.25" cy="113.75" r="1.5"/></g>
     <text x="467" y="112" fill="#4ADE9C" data-cell="51,5" data-bg="#0D1424">┆</text>
-    <text x="476" y="112" fill="#4DE1C1" data-cell="52,5" data-bg="#0D1424">⢣</text>
+    <g fill="#4DE1C1" data-cell="52,5" data-bg="#0D1424"><circle cx="478.25" cy="100.25" r="1.5"/><circle cx="478.25" cy="104.75" r="1.5"/><circle cx="482.75" cy="109.25" r="1.5"/><circle cx="482.75" cy="113.75" r="1.5"/></g>
     <text x="89" y="130" fill="#1C2740" data-cell="9,6" data-bg="#0D1424">│</text>
     <text x="314" y="130" fill="#FF9F5A" data-cell="34,6" data-bg="#0D1424">┆</text>
-    <text x="341" y="130" fill="#4DE1C1" data-cell="37,6" data-bg="#0D1424">⢠</text>
-    <text x="350" y="130" fill="#4DE1C1" data-cell="38,6" data-bg="#0D1424">⠃</text>
+    <g fill="#4DE1C1" data-cell="37,6" data-bg="#0D1424"><circle cx="347.75" cy="127.25" r="1.5"/><circle cx="347.75" cy="131.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="38,6" data-bg="#0D1424"><circle cx="352.25" cy="118.25" r="1.5"/><circle cx="352.25" cy="122.75" r="1.5"/></g>
     <text x="467" y="130" fill="#4ADE9C" data-cell="51,6" data-bg="#0D1424">┆</text>
-    <text x="476" y="130" fill="#4DE1C1" data-cell="52,6" data-bg="#0D1424">⠘</text>
-    <text x="485" y="130" fill="#4DE1C1" data-cell="53,6" data-bg="#0D1424">⡄</text>
+    <g fill="#4DE1C1" data-cell="52,6" data-bg="#0D1424"><circle cx="482.75" cy="118.25" r="1.5"/><circle cx="482.75" cy="122.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="53,6" data-bg="#0D1424"><circle cx="487.25" cy="127.25" r="1.5"/><circle cx="487.25" cy="131.75" r="1.5"/></g>
     <text x="26" y="148" fill="#6B7A99" data-cell="2,7" data-bg="#0D1424">1</text>
     <text x="35" y="148" fill="#6B7A99" data-cell="3,7" data-bg="#0D1424">0</text>
     <text x="44" y="148" fill="#6B7A99" data-cell="4,7" data-bg="#0D1424">0</text>
@@ -152,7 +152,7 @@
     <text x="296" y="148" fill="#1C2740" data-cell="32,7" data-bg="#0D1424">·</text>
     <text x="314" y="148" fill="#FF9F5A" data-cell="34,7" data-bg="#0D1424">┆</text>
     <text x="332" y="148" fill="#1C2740" data-cell="36,7" data-bg="#0D1424">·</text>
-    <text x="341" y="148" fill="#4DE1C1" data-cell="37,7" data-bg="#0D1424">⡎</text>
+    <g fill="#4DE1C1" data-cell="37,7" data-bg="#0D1424"><circle cx="343.25" cy="140.75" r="1.5"/><circle cx="343.25" cy="145.25" r="1.5"/><circle cx="347.75" cy="136.25" r="1.5"/><circle cx="343.25" cy="149.75" r="1.5"/></g>
     <text x="350" y="148" fill="#1C2740" data-cell="38,7" data-bg="#0D1424">·</text>
     <text x="368" y="148" fill="#1C2740" data-cell="40,7" data-bg="#0D1424">·</text>
     <text x="386" y="148" fill="#1C2740" data-cell="42,7" data-bg="#0D1424">·</text>
@@ -162,7 +162,7 @@
     <text x="458" y="148" fill="#1C2740" data-cell="50,7" data-bg="#0D1424">·</text>
     <text x="467" y="148" fill="#4ADE9C" data-cell="51,7" data-bg="#0D1424">┆</text>
     <text x="476" y="148" fill="#1C2740" data-cell="52,7" data-bg="#0D1424">·</text>
-    <text x="485" y="148" fill="#4DE1C1" data-cell="53,7" data-bg="#0D1424">⢣</text>
+    <g fill="#4DE1C1" data-cell="53,7" data-bg="#0D1424"><circle cx="487.25" cy="136.25" r="1.5"/><circle cx="487.25" cy="140.75" r="1.5"/><circle cx="491.75" cy="145.25" r="1.5"/><circle cx="491.75" cy="149.75" r="1.5"/></g>
     <text x="494" y="148" fill="#1C2740" data-cell="54,7" data-bg="#0D1424">·</text>
     <text x="512" y="148" fill="#1C2740" data-cell="56,7" data-bg="#0D1424">·</text>
     <text x="530" y="148" fill="#1C2740" data-cell="58,7" data-bg="#0D1424">·</text>
@@ -177,82 +177,82 @@
     <text x="692" y="148" fill="#1C2740" data-cell="76,7" data-bg="#0D1424">·</text>
     <text x="89" y="166" fill="#1C2740" data-cell="9,8" data-bg="#0D1424">│</text>
     <text x="314" y="166" fill="#FF9F5A" data-cell="34,8" data-bg="#0D1424">┆</text>
-    <text x="332" y="166" fill="#4DE1C1" data-cell="36,8" data-bg="#0D1424">⢰</text>
-    <text x="341" y="166" fill="#4DE1C1" data-cell="37,8" data-bg="#0D1424">⠁</text>
+    <g fill="#4DE1C1" data-cell="36,8" data-bg="#0D1424"><circle cx="338.75" cy="158.75" r="1.5"/><circle cx="338.75" cy="163.25" r="1.5"/><circle cx="338.75" cy="167.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="37,8" data-bg="#0D1424"><circle cx="343.25" cy="154.25" r="1.5"/></g>
     <text x="467" y="166" fill="#4ADE9C" data-cell="51,8" data-bg="#0D1424">┆</text>
-    <text x="485" y="166" fill="#4DE1C1" data-cell="53,8" data-bg="#0D1424">⠈</text>
-    <text x="494" y="166" fill="#4DE1C1" data-cell="54,8" data-bg="#0D1424">⡆</text>
+    <g fill="#4DE1C1" data-cell="53,8" data-bg="#0D1424"><circle cx="491.75" cy="154.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="54,8" data-bg="#0D1424"><circle cx="496.25" cy="158.75" r="1.5"/><circle cx="496.25" cy="163.25" r="1.5"/><circle cx="496.25" cy="167.75" r="1.5"/></g>
     <text x="89" y="184" fill="#1C2740" data-cell="9,9" data-bg="#0D1424">│</text>
     <text x="314" y="184" fill="#FF9F5A" data-cell="34,9" data-bg="#0D1424">┆</text>
-    <text x="332" y="184" fill="#4DE1C1" data-cell="36,9" data-bg="#0D1424">⡎</text>
+    <g fill="#4DE1C1" data-cell="36,9" data-bg="#0D1424"><circle cx="334.25" cy="176.75" r="1.5"/><circle cx="334.25" cy="181.25" r="1.5"/><circle cx="338.75" cy="172.25" r="1.5"/><circle cx="334.25" cy="185.75" r="1.5"/></g>
     <text x="467" y="184" fill="#4ADE9C" data-cell="51,9" data-bg="#0D1424">┆</text>
-    <text x="494" y="184" fill="#4DE1C1" data-cell="54,9" data-bg="#0D1424">⠸</text>
-    <text x="503" y="184" fill="#4DE1C1" data-cell="55,9" data-bg="#0D1424">⡀</text>
+    <g fill="#4DE1C1" data-cell="54,9" data-bg="#0D1424"><circle cx="500.75" cy="172.25" r="1.5"/><circle cx="500.75" cy="176.75" r="1.5"/><circle cx="500.75" cy="181.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="55,9" data-bg="#0D1424"><circle cx="505.25" cy="185.75" r="1.5"/></g>
     <text x="89" y="202" fill="#1C2740" data-cell="9,10" data-bg="#0D1424">│</text>
     <text x="314" y="202" fill="#FF9F5A" data-cell="34,10" data-bg="#0D1424">┆</text>
-    <text x="323" y="202" fill="#4DE1C1" data-cell="35,10" data-bg="#0D1424">⢰</text>
-    <text x="332" y="202" fill="#4DE1C1" data-cell="36,10" data-bg="#0D1424">⠁</text>
+    <g fill="#4DE1C1" data-cell="35,10" data-bg="#0D1424"><circle cx="329.75" cy="194.75" r="1.5"/><circle cx="329.75" cy="199.25" r="1.5"/><circle cx="329.75" cy="203.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="36,10" data-bg="#0D1424"><circle cx="334.25" cy="190.25" r="1.5"/></g>
     <text x="467" y="202" fill="#4ADE9C" data-cell="51,10" data-bg="#0D1424">┆</text>
-    <text x="503" y="202" fill="#4DE1C1" data-cell="55,10" data-bg="#0D1424">⢱</text>
+    <g fill="#4DE1C1" data-cell="55,10" data-bg="#0D1424"><circle cx="505.25" cy="190.25" r="1.5"/><circle cx="509.75" cy="194.75" r="1.5"/><circle cx="509.75" cy="199.25" r="1.5"/><circle cx="509.75" cy="203.75" r="1.5"/></g>
     <text x="89" y="220" fill="#1C2740" data-cell="9,11" data-bg="#0D1424">│</text>
-    <text x="107" y="220" fill="#4DE1C1" data-cell="11,11" data-bg="#0D1424">⢀</text>
-    <text x="116" y="220" fill="#4DE1C1" data-cell="12,11" data-bg="#0D1424">⣀</text>
-    <text x="125" y="220" fill="#4DE1C1" data-cell="13,11" data-bg="#0D1424">⣀</text>
-    <text x="161" y="220" fill="#4DE1C1" data-cell="17,11" data-bg="#0D1424">⢀</text>
-    <text x="170" y="220" fill="#4DE1C1" data-cell="18,11" data-bg="#0D1424">⡀</text>
-    <text x="242" y="220" fill="#4DE1C1" data-cell="26,11" data-bg="#0D1424">⢀</text>
-    <text x="251" y="220" fill="#4DE1C1" data-cell="27,11" data-bg="#0D1424">⣀</text>
-    <text x="278" y="220" fill="#4DE1C1" data-cell="30,11" data-bg="#0D1424">⡀</text>
-    <text x="314" y="220" fill="#4DE1C1" data-cell="34,11" data-bg="#0D1424">⢀</text>
-    <text x="323" y="220" fill="#4DE1C1" data-cell="35,11" data-bg="#0D1424">⠇</text>
+    <g fill="#4DE1C1" data-cell="11,11" data-bg="#0D1424"><circle cx="113.75" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="12,11" data-bg="#0D1424"><circle cx="118.25" cy="221.75" r="1.5"/><circle cx="122.75" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="13,11" data-bg="#0D1424"><circle cx="127.25" cy="221.75" r="1.5"/><circle cx="131.75" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="17,11" data-bg="#0D1424"><circle cx="167.75" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="18,11" data-bg="#0D1424"><circle cx="172.25" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="26,11" data-bg="#0D1424"><circle cx="248.75" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="27,11" data-bg="#0D1424"><circle cx="253.25" cy="221.75" r="1.5"/><circle cx="257.75" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="30,11" data-bg="#0D1424"><circle cx="280.25" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="34,11" data-bg="#0D1424"><circle cx="320.75" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="35,11" data-bg="#0D1424"><circle cx="325.25" cy="208.25" r="1.5"/><circle cx="325.25" cy="212.75" r="1.5"/><circle cx="325.25" cy="217.25" r="1.5"/></g>
     <text x="467" y="220" fill="#4ADE9C" data-cell="51,11" data-bg="#0D1424">┆</text>
-    <text x="512" y="220" fill="#4DE1C1" data-cell="56,11" data-bg="#0D1424">⢣</text>
-    <text x="521" y="220" fill="#4DE1C1" data-cell="57,11" data-bg="#0D1424">⣀</text>
-    <text x="530" y="220" fill="#4DE1C1" data-cell="58,11" data-bg="#0D1424">⡀</text>
-    <text x="611" y="220" fill="#4DE1C1" data-cell="67,11" data-bg="#0D1424">⣀</text>
-    <text x="638" y="220" fill="#4DE1C1" data-cell="70,11" data-bg="#0D1424">⡀</text>
-    <text x="665" y="220" fill="#4DE1C1" data-cell="73,11" data-bg="#0D1424">⣀</text>
+    <g fill="#4DE1C1" data-cell="56,11" data-bg="#0D1424"><circle cx="514.25" cy="208.25" r="1.5"/><circle cx="514.25" cy="212.75" r="1.5"/><circle cx="518.75" cy="217.25" r="1.5"/><circle cx="518.75" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="57,11" data-bg="#0D1424"><circle cx="523.25" cy="221.75" r="1.5"/><circle cx="527.75" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="58,11" data-bg="#0D1424"><circle cx="532.25" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="67,11" data-bg="#0D1424"><circle cx="613.25" cy="221.75" r="1.5"/><circle cx="617.75" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="70,11" data-bg="#0D1424"><circle cx="640.25" cy="221.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="73,11" data-bg="#0D1424"><circle cx="667.25" cy="221.75" r="1.5"/><circle cx="671.75" cy="221.75" r="1.5"/></g>
     <text x="89" y="238" fill="#1C2740" data-cell="9,12" data-bg="#0D1424">│</text>
-    <text x="98" y="238" fill="#4DE1C1" data-cell="10,12" data-bg="#0D1424">⠉</text>
-    <text x="107" y="238" fill="#4DE1C1" data-cell="11,12" data-bg="#0D1424">⠁</text>
-    <text x="134" y="238" fill="#4DE1C1" data-cell="14,12" data-bg="#0D1424">⠉</text>
-    <text x="143" y="238" fill="#4DE1C1" data-cell="15,12" data-bg="#0D1424">⠉</text>
-    <text x="152" y="238" fill="#4DE1C1" data-cell="16,12" data-bg="#0D1424">⠉</text>
-    <text x="161" y="238" fill="#4DE1C1" data-cell="17,12" data-bg="#0D1424">⠁</text>
-    <text x="170" y="238" fill="#4DE1C1" data-cell="18,12" data-bg="#0D1424">⠈</text>
-    <text x="179" y="238" fill="#4DE1C1" data-cell="19,12" data-bg="#0D1424">⠑</text>
-    <text x="188" y="238" fill="#4DE1C1" data-cell="20,12" data-bg="#0D1424">⠊</text>
-    <text x="197" y="238" fill="#4DE1C1" data-cell="21,12" data-bg="#0D1424">⠉</text>
-    <text x="206" y="238" fill="#4DE1C1" data-cell="22,12" data-bg="#0D1424">⠉</text>
-    <text x="215" y="238" fill="#4DE1C1" data-cell="23,12" data-bg="#0D1424">⠉</text>
-    <text x="224" y="238" fill="#4DE1C1" data-cell="24,12" data-bg="#0D1424">⠉</text>
-    <text x="233" y="238" fill="#4DE1C1" data-cell="25,12" data-bg="#0D1424">⠒</text>
-    <text x="242" y="238" fill="#4DE1C1" data-cell="26,12" data-bg="#0D1424">⠁</text>
-    <text x="260" y="238" fill="#4DE1C1" data-cell="28,12" data-bg="#0D1424">⠉</text>
-    <text x="269" y="238" fill="#4DE1C1" data-cell="29,12" data-bg="#0D1424">⠊</text>
-    <text x="278" y="238" fill="#4DE1C1" data-cell="30,12" data-bg="#0D1424">⠈</text>
-    <text x="287" y="238" fill="#4DE1C1" data-cell="31,12" data-bg="#0D1424">⠒</text>
-    <text x="296" y="238" fill="#4DE1C1" data-cell="32,12" data-bg="#0D1424">⠒</text>
-    <text x="305" y="238" fill="#4DE1C1" data-cell="33,12" data-bg="#0D1424">⠒</text>
-    <text x="314" y="238" fill="#4DE1C1" data-cell="34,12" data-bg="#0D1424">⠉</text>
+    <g fill="#4DE1C1" data-cell="10,12" data-bg="#0D1424"><circle cx="100.25" cy="226.25" r="1.5"/><circle cx="104.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="11,12" data-bg="#0D1424"><circle cx="109.25" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="14,12" data-bg="#0D1424"><circle cx="136.25" cy="226.25" r="1.5"/><circle cx="140.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="15,12" data-bg="#0D1424"><circle cx="145.25" cy="226.25" r="1.5"/><circle cx="149.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="16,12" data-bg="#0D1424"><circle cx="154.25" cy="226.25" r="1.5"/><circle cx="158.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="17,12" data-bg="#0D1424"><circle cx="163.25" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="18,12" data-bg="#0D1424"><circle cx="176.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="19,12" data-bg="#0D1424"><circle cx="181.25" cy="226.25" r="1.5"/><circle cx="185.75" cy="230.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="20,12" data-bg="#0D1424"><circle cx="190.25" cy="230.75" r="1.5"/><circle cx="194.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="21,12" data-bg="#0D1424"><circle cx="199.25" cy="226.25" r="1.5"/><circle cx="203.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="22,12" data-bg="#0D1424"><circle cx="208.25" cy="226.25" r="1.5"/><circle cx="212.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="23,12" data-bg="#0D1424"><circle cx="217.25" cy="226.25" r="1.5"/><circle cx="221.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="24,12" data-bg="#0D1424"><circle cx="226.25" cy="226.25" r="1.5"/><circle cx="230.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="25,12" data-bg="#0D1424"><circle cx="235.25" cy="230.75" r="1.5"/><circle cx="239.75" cy="230.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="26,12" data-bg="#0D1424"><circle cx="244.25" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="28,12" data-bg="#0D1424"><circle cx="262.25" cy="226.25" r="1.5"/><circle cx="266.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="29,12" data-bg="#0D1424"><circle cx="271.25" cy="230.75" r="1.5"/><circle cx="275.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="30,12" data-bg="#0D1424"><circle cx="284.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="31,12" data-bg="#0D1424"><circle cx="289.25" cy="230.75" r="1.5"/><circle cx="293.75" cy="230.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="32,12" data-bg="#0D1424"><circle cx="298.25" cy="230.75" r="1.5"/><circle cx="302.75" cy="230.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="33,12" data-bg="#0D1424"><circle cx="307.25" cy="230.75" r="1.5"/><circle cx="311.75" cy="230.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="34,12" data-bg="#0D1424"><circle cx="316.25" cy="226.25" r="1.5"/><circle cx="320.75" cy="226.25" r="1.5"/></g>
     <text x="467" y="238" fill="#4ADE9C" data-cell="51,12" data-bg="#0D1424">┆</text>
-    <text x="530" y="238" fill="#4DE1C1" data-cell="58,12" data-bg="#0D1424">⠈</text>
-    <text x="539" y="238" fill="#4DE1C1" data-cell="59,12" data-bg="#0D1424">⠉</text>
-    <text x="548" y="238" fill="#4DE1C1" data-cell="60,12" data-bg="#0D1424">⠉</text>
-    <text x="557" y="238" fill="#4DE1C1" data-cell="61,12" data-bg="#0D1424">⠉</text>
-    <text x="566" y="238" fill="#4DE1C1" data-cell="62,12" data-bg="#0D1424">⠑</text>
-    <text x="575" y="238" fill="#4DE1C1" data-cell="63,12" data-bg="#0D1424">⠒</text>
-    <text x="584" y="238" fill="#4DE1C1" data-cell="64,12" data-bg="#0D1424">⠒</text>
-    <text x="593" y="238" fill="#4DE1C1" data-cell="65,12" data-bg="#0D1424">⠉</text>
-    <text x="602" y="238" fill="#4DE1C1" data-cell="66,12" data-bg="#0D1424">⠉</text>
-    <text x="620" y="238" fill="#4DE1C1" data-cell="68,12" data-bg="#0D1424">⠑</text>
-    <text x="629" y="238" fill="#4DE1C1" data-cell="69,12" data-bg="#0D1424">⠉</text>
-    <text x="638" y="238" fill="#4DE1C1" data-cell="70,12" data-bg="#0D1424">⠈</text>
-    <text x="647" y="238" fill="#4DE1C1" data-cell="71,12" data-bg="#0D1424">⠑</text>
-    <text x="656" y="238" fill="#4DE1C1" data-cell="72,12" data-bg="#0D1424">⠊</text>
-    <text x="674" y="238" fill="#4DE1C1" data-cell="74,12" data-bg="#0D1424">⠉</text>
-    <text x="683" y="238" fill="#4DE1C1" data-cell="75,12" data-bg="#0D1424">⠉</text>
-    <text x="692" y="238" fill="#4DE1C1" data-cell="76,12" data-bg="#0D1424">⠉</text>
+    <g fill="#4DE1C1" data-cell="58,12" data-bg="#0D1424"><circle cx="536.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="59,12" data-bg="#0D1424"><circle cx="541.25" cy="226.25" r="1.5"/><circle cx="545.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="60,12" data-bg="#0D1424"><circle cx="550.25" cy="226.25" r="1.5"/><circle cx="554.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="61,12" data-bg="#0D1424"><circle cx="559.25" cy="226.25" r="1.5"/><circle cx="563.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="62,12" data-bg="#0D1424"><circle cx="568.25" cy="226.25" r="1.5"/><circle cx="572.75" cy="230.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="63,12" data-bg="#0D1424"><circle cx="577.25" cy="230.75" r="1.5"/><circle cx="581.75" cy="230.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="64,12" data-bg="#0D1424"><circle cx="586.25" cy="230.75" r="1.5"/><circle cx="590.75" cy="230.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="65,12" data-bg="#0D1424"><circle cx="595.25" cy="226.25" r="1.5"/><circle cx="599.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="66,12" data-bg="#0D1424"><circle cx="604.25" cy="226.25" r="1.5"/><circle cx="608.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="68,12" data-bg="#0D1424"><circle cx="622.25" cy="226.25" r="1.5"/><circle cx="626.75" cy="230.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="69,12" data-bg="#0D1424"><circle cx="631.25" cy="226.25" r="1.5"/><circle cx="635.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="70,12" data-bg="#0D1424"><circle cx="644.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="71,12" data-bg="#0D1424"><circle cx="649.25" cy="226.25" r="1.5"/><circle cx="653.75" cy="230.75" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="72,12" data-bg="#0D1424"><circle cx="658.25" cy="230.75" r="1.5"/><circle cx="662.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="74,12" data-bg="#0D1424"><circle cx="676.25" cy="226.25" r="1.5"/><circle cx="680.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="75,12" data-bg="#0D1424"><circle cx="685.25" cy="226.25" r="1.5"/><circle cx="689.75" cy="226.25" r="1.5"/></g>
+    <g fill="#4DE1C1" data-cell="76,12" data-bg="#0D1424"><circle cx="694.25" cy="226.25" r="1.5"/><circle cx="698.75" cy="226.25" r="1.5"/></g>
     <text x="44" y="256" fill="#6B7A99" data-cell="4,13" data-bg="#0D1424">0</text>
     <text x="62" y="256" fill="#6B7A99" data-cell="6,13" data-bg="#0D1424">m</text>
     <text x="71" y="256" fill="#6B7A99" data-cell="7,13" data-bg="#0D1424">s</text>

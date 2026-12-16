@@ -567,6 +567,21 @@ fn find_clear_centered_box(
         if ah >= 4 && y == 0 {
             continue;
         }
+        // For multi-row big digits (Medium/Large), require a 1-cell clear horizontal
+        // margin on BOTH sides inside the arch so digits never crowd or run into the arc.
+        if h >= 3 {
+            if rx == 0 || rx + w >= aw {
+                continue;
+            }
+            if canvas.rect_has_dots(rx - 1, y, w + 2, h) {
+                continue;
+            }
+            // Also verify the digits sit genuinely inside the arch (dots exist above them).
+            if y == 0 || !canvas.rect_has_dots(rx, 0, w, y) {
+                continue;
+            }
+            return Some((rx, y));
+        }
         if !canvas.rect_has_dots(rx, y, w, h) {
             return Some((rx, y));
         }

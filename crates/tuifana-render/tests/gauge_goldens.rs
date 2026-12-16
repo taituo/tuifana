@@ -54,25 +54,38 @@ fn gauge_goldens_full_compact_tiny_and_edges() {
 }
 
 #[test]
-fn demo_gauge_uses_big_digits_inside_arc() {
+fn demo_gauge_uses_big_digits_when_fit_and_one_line_when_small() {
     let panel = demo_gauge_panel();
     let range = demo_time_range();
     let frames = demo_gauge_frames(range);
     let theme = Theme::kaamos();
-    let out = render_panel(&PanelRenderInput {
+
+    // Full-size gauge panel (80x14): big digits fit cleanly inside each arc with margin.
+    let full = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &frames,
+        theme: &theme,
+        size: Size::new(80, 14),
+        context: RenderContext::default(),
+    });
+    let full_txt = full.to_plain_text();
+    assert!(
+        full_txt.contains('▛') || full_txt.contains('█'),
+        "expected big digits inside full-size 80x14 gauges:\n{full_txt}"
+    );
+
+    // Small demo gauge tile (63x9 with 3 gauges side-by-side): big digits would touch
+    // the arc walls, so it must fall back cleanly to 1-line text inside the arc.
+    let small = render_panel(&PanelRenderInput {
         panel: &panel,
         frames: &frames,
         theme: &theme,
         size: Size::new(63, 9),
         context: RenderContext::default(),
     });
-    let txt = out.to_plain_text();
+    let small_txt = small.to_plain_text();
     assert!(
-        txt.contains('▛') && txt.contains('▙') && txt.contains('▟'),
-        "expected Medium 3-row big digits inside demo gauges:\n{txt}"
-    );
-    assert!(
-        !txt.contains("64%"),
-        "expected 64% to render in big digits instead of 1-line text:\n{txt}"
+        small_txt.contains("64%") && small_txt.contains("78%") && small_txt.contains("91%"),
+        "small demo gauges should use clean 1-line text instead of crowding the arc:\n{small_txt}"
     );
 }

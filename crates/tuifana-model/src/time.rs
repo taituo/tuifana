@@ -104,13 +104,10 @@ pub fn parse_time_expr(expr: &str, now_ms: i64) -> Option<i64> {
             None => (rest, None),
         };
         if !math_part.is_empty() {
-            let (sign, dur_str) = if let Some(s) = math_part.strip_prefix('-') {
-                (-1_i64, s)
-            } else if let Some(s) = math_part.strip_prefix('+') {
-                (1_i64, s)
-            } else {
-                return None;
-            };
+            let (sign, dur_str) = math_part
+                .strip_prefix('-')
+                .map(|s| (-1_i64, s))
+                .or_else(|| math_part.strip_prefix('+').map(|s| (1_i64, s)))?;
             let delta = parse_duration_ms(dur_str)?;
             t = t.saturating_add(sign.saturating_mul(delta));
         }

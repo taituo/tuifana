@@ -282,6 +282,7 @@ fn render_vertical(
     let group_w = (plot.width / (shown_cats as u16)).max(2);
 
     let mut x_labels: Vec<(u16, String)> = Vec::with_capacity(shown_cats);
+    let mut series_has_too_small: Vec<bool> = vec![false; series.len()];
 
     for ci in 0..shown_cats {
         let gx = plot.x.saturating_add((ci as u16).saturating_mul(group_w));
@@ -334,6 +335,8 @@ fn render_vertical(
                     .sum();
                 let mut pos_acc = 0.0_f64;
                 let mut neg_acc = 0.0_f64;
+                let mut slices: Vec<(usize, usize, usize, Color)> = Vec::new();
+                let plot_h = usize::from(plot.height);
 
                 for s in &visible {
                     let Some(raw_v) = s
@@ -354,16 +357,35 @@ fn render_vertical(
                     } else {
                         raw_v
                     };
-                    if v >= 0.0 {
-                        let lo_n = y_axis.normalize(pos_acc).unwrap_or(0.0).clamp(0.0, 1.0);
+                    if v.abs() <= 1e-12 {
+                        continue;
+                    }
+                    let (lo_n, hi_n) = if v > 0.0 {
+                        let lo = y_axis.normalize(pos_acc).unwrap_or(0.0).clamp(0.0, 1.0);
                         pos_acc += v;
-                        let hi_n = y_axis.normalize(pos_acc).unwrap_or(0.0).clamp(0.0, 1.0);
-                        paint_vert_bar_segment(buf, plot, bx, bar_w, lo_n, hi_n, s.color, theme);
+                        let hi = y_axis.normalize(pos_acc).unwrap_or(0.0).clamp(0.0, 1.0);
+                        (lo, hi)
                     } else {
-                        let hi_n = y_axis.normalize(neg_acc).unwrap_or(0.0).clamp(0.0, 1.0);
+                        let hi = y_axis.normalize(neg_acc).unwrap_or(0.0).clamp(0.0, 1.0);
                         neg_acc += v;
-                        let lo_n = y_axis.normalize(neg_acc).unwrap_or(0.0).clamp(0.0, 1.0);
-                        paint_vert_bar_segment(buf, plot, bx, bar_w, lo_n, hi_n, s.color, theme);
+                        let lo = y_axis.normalize(neg_acc).unwrap_or(0.0).clamp(0.0, 1.0);
+                        (lo, hi)
+                    };
+                    let lo_e = norm_to_eighth_y(lo_n.min(hi_n), plot_h);
+                    let hi_e = norm_to_eighth_y(lo_n.max(hi_n), plot_h);
+                    if hi_e <= lo_e {
+                        if let Some(flag) = series_has_too_small.get_mut(s.index) {
+                            *flag = true;
+                        }
+                    } else {
+                        slices.push((s.index, lo_e, hi_e, s.color));
+                    }
+                }
+
+                let undrawn = paint_stacked_vert_bar(buf, plot, bx, bar_w, &slices, theme);
+                for s_idx in undrawn {
+                    if let Some(flag) = series_has_too_small.get_mut(s_idx) {
+                        *flag = true;
                     }
                 }
             }
@@ -416,11 +438,22 @@ fn render_vertical(
             raw_legend_area.width,
             raw_legend_area.height.saturating_sub(extra_x_row),
         );
+        let legend_names: Vec<String> = series
+            .iter()
+            .map(|s| {
+                if series_has_too_small.get(s.index).copied().unwrap_or(false) {
+                    format!("{} (<1px)", s.name)
+                } else {
+                    s.name.clone()
+                }
+            })
+            .collect();
         let items: Vec<LegendItem<'_>> = series
             .iter()
-            .map(|s| LegendItem {
+            .zip(legend_names.iter())
+            .map(|(s, display_name)| LegendItem {
                 index: s.index,
-                name: &s.name,
+                name: display_name.as_str(),
                 color: s.color,
                 hidden: s.hidden,
                 summary: &s.summary,
@@ -676,6 +709,180 @@ fn render_horizontal(
         y_right_domain: None,
         notices: Vec::new(),
     }
+}
+
+/// Composite a stacked vertical bar strictly in eighth-row space so every slice gets
+/// its exact share of eighths and a small slice never overwrites or steals height from
+/// a neighbour. Returns the series indices of any slices that could not be rendered
+/// in any cell (too small to draw without distorting a neighbour).
+fn paint_stacked_vert_bar(
+    buf: &mut Buffer,
+    plot: Rect,
+    x: u16,
+    w: u16,
+    slices: &[(usize, usize, usize, Color)],
+    theme: &Theme,
+) -> Vec<usize> {
+    const VERT_EIGHTHS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+    let plot_h = usize::from(plot.height);
+    let total_e = plot_h * 8;
+    if total_e == 0 || w == 0 || slices.is_empty() {
+        return Vec::new();
+    }
+
+    let mut eighths: Vec<Option<(usize, Color)>> = vec![None; total_e];
+    for &(s_idx, lo_e, hi_e, color) in slices {
+        let lo = lo_e.min(total_e);
+        let hi = hi_e.min(total_e);
+        for slot in eighths.iter_mut().take(hi).skip(lo) {
+            *slot = Some((s_idx, color));
+        }
+    }
+
+    let mut drawn_series: Vec<usize> = Vec::new();
+
+    for row in 0..plot_h {
+        let from_bot = plot_h - 1 - row;
+        let cell_bot = from_bot * 8;
+        let cell_slice = eighths.get(cell_bot..cell_bot + 8).unwrap_or(&[]);
+
+        // Extract contiguous runs of `(Option<(series_idx, color)>, count)` from bottom to top.
+        let mut runs: Vec<(Option<(usize, Color)>, usize)> = Vec::new();
+        for &entry in cell_slice {
+            if let Some(last) = runs.last_mut()
+                && last.0 == entry
+            {
+                last.1 += 1;
+            } else {
+                runs.push((entry, 1));
+            }
+        }
+
+        let filled_runs: Vec<(usize, Color, usize, usize)> = {
+            let mut out = Vec::new();
+            let mut off = 0usize;
+            for &(opt, len) in &runs {
+                if let Some((s_idx, color)) = opt {
+                    out.push((s_idx, color, off, off + len));
+                }
+                off += len;
+            }
+            out
+        };
+        if filled_runs.is_empty() {
+            continue;
+        }
+
+        let y = plot.y.saturating_add(row as u16);
+
+        // Single-color run inside this cell
+        if filled_runs.len() == 1
+            && let Some(&(s_idx, color, lo, hi)) = filled_runs.first()
+        {
+            let filled = hi - lo;
+            drawn_series.push(s_idx);
+            let style = if theme.is_no_color() {
+                Style::default().add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(color).bg(theme.ice())
+            };
+            let (sym, cell_style) = if lo == 0 && hi == 8 {
+                ("█", style)
+            } else if lo == 0 {
+                (VERT_EIGHTHS.get(filled - 1).copied().unwrap_or("█"), style)
+            } else if hi == 8 {
+                if theme.is_no_color() {
+                    (if filled >= 3 { "▀" } else { "▔" }, style)
+                } else if filled == 4 {
+                    ("▀", Style::default().fg(color).bg(theme.ice()))
+                } else {
+                    let lower_empty = (8 - filled).clamp(1, 7);
+                    (
+                        VERT_EIGHTHS.get(lower_empty - 1).copied().unwrap_or("▄"),
+                        Style::default().fg(theme.ice()).bg(color),
+                    )
+                }
+            } else if lo >= 4 {
+                (if filled >= 2 { "▀" } else { "▔" }, style)
+            } else {
+                (VERT_EIGHTHS.get(filled - 1).copied().unwrap_or("▄"), style)
+            };
+            for dx in 0..w {
+                set_cell(buf, x.saturating_add(dx), y, sym, cell_style);
+            }
+            continue;
+        }
+
+        // Multi-color cell: a terminal cell can paint 2 exact bands when full (`lo=0, hi=8`),
+        // or the bottom anchored run cleanly without stretching a tiny top slice over it.
+        let first = filled_runs.first().copied();
+        let last = filled_runs.last().copied();
+        if let (Some((s0, c0, lo0, hi0)), Some((s1, c1, _lo1, hi1))) = (first, last) {
+            if lo0 == 0 && hi1 == 8 && !theme.is_no_color() {
+                // Exact 2-color boundary inside a full cell!
+                // If 3+ runs sit in one cell, keep the bottom run (`s0`) and top run (`s1`)
+                // at the boundary where `s0` ends (`hi0`), leaving any middle 1-eighth sliver
+                // out of `drawn_series` so it is reported in the legend instead of stealing height.
+                drawn_series.push(s0);
+                drawn_series.push(s1);
+                let split = hi0.clamp(1, 7);
+                let sym = VERT_EIGHTHS.get(split - 1).copied().unwrap_or("▄");
+                let style = Style::default().fg(c0).bg(c1);
+                for dx in 0..w {
+                    set_cell(buf, x.saturating_add(dx), y, sym, style);
+                }
+            } else if lo0 == 0 {
+                // Partial top cell containing `c0` (0..hi0) + small upper slice(s) + empty above.
+                // Never inflate a tiny upper slice to steal `c0`'s lower eighths; draw `c0` at its
+                // true height `hi0` (and leave any undrawn tiny upper slice to be marked in legend).
+                drawn_series.push(s0);
+                let sym = VERT_EIGHTHS
+                    .get(hi0.saturating_sub(1).min(7))
+                    .copied()
+                    .unwrap_or("▄");
+                let style = if theme.is_no_color() {
+                    Style::default().add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(c0).bg(theme.ice())
+                };
+                for dx in 0..w {
+                    set_cell(buf, x.saturating_add(dx), y, sym, style);
+                }
+            } else if hi1 == 8 {
+                // Top-anchored cell (e.g. baseline 4..8 split between two small slices):
+                // give the larger slice its true top band without merging colors.
+                let (win_s, win_c, win_len) = filled_runs
+                    .iter()
+                    .copied()
+                    .max_by_key(|&(_, _, a, b)| b - a)
+                    .map(|(s, c, a, b)| (s, c, b - a))
+                    .unwrap_or((s1, c1, 1));
+                drawn_series.push(win_s);
+                let lower_empty = (8 - win_len).clamp(1, 7);
+                let style = if theme.is_no_color() {
+                    Style::default().add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(theme.ice()).bg(win_c)
+                };
+                let sym = if theme.is_no_color() {
+                    "▀"
+                } else {
+                    VERT_EIGHTHS.get(lower_empty - 1).copied().unwrap_or("▄")
+                };
+                for dx in 0..w {
+                    set_cell(buf, x.saturating_add(dx), y, sym, style);
+                }
+            }
+        }
+    }
+
+    let mut undrawn = Vec::new();
+    for &(s_idx, _, _, _) in slices {
+        if !drawn_series.contains(&s_idx) && !undrawn.contains(&s_idx) {
+            undrawn.push(s_idx);
+        }
+    }
+    undrawn
 }
 
 #[allow(clippy::too_many_arguments)]

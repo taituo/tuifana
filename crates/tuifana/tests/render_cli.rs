@@ -53,8 +53,11 @@ fn tuifana_render_outputs_exact_dimensions_and_honors_no_color() {
     assert!(!ansi.contains(";48;2;"));
     assert!(ansi.contains("API Request Latency"));
 
-    // SVG output contains exact SVG structure and Kaamos palette colors
+    // SVG output must always emit full TrueColor Kaamos hex colors even when COLORTERM is unset
     let svg_out = Command::new(bin)
+        .env_remove("COLORTERM")
+        .env_remove("NO_COLOR")
+        .env("TERM", "dumb")
         .args([
             "render",
             "--dashboard",
@@ -126,8 +129,11 @@ fn tuifana_render_loads_dashboard_and_recorded_frames_as_svg_and_text() {
     assert!(txt.contains("Total RPS"));
     assert!(!txt.contains("No data"));
 
-    // Same panel in exact unretouched SVG format
+    // Same panel in exact unretouched SVG format (independent of terminal COLORTERM)
     let svg_out = Command::new(bin)
+        .env_remove("COLORTERM")
+        .env_remove("NO_COLOR")
+        .env("TERM", "dumb")
         .args([
             "render",
             "--dashboard",

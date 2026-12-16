@@ -12,8 +12,11 @@ from __future__ import annotations
 
 import html
 import json
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -507,7 +510,7 @@ def build_compare() -> None:
     body = f"""<div class="intro">
 <h1>Side-by-Side Comparison</h1>
 <p>Honest comparison against real Grafana OSS using identical recorded <code>/api/ds/query</code> responses and a fixed time range. TUIFANA SVGs are unretouched terminal cell buffers; Grafana panels are captured solo without logos or menus. Captured with Grafana 11.4.0 on made-up demo data.</p>
-<p>Some pairs are left out for now. Tiny slices in stacked bars get the wrong colour in TUIFANA, which is a bug being fixed. The table and the map are not yet set up fairly on the Grafana side.</p>
+<p>Only pairs where both sides are set up fairly are shown here; the table sparkline column and map value layer remain excluded until verified on Grafana.</p>
 </div>
 <section class="sec">
 <pre class="codeblock"><code># 1. Regenerate all TUIFANA comparison SVGs locally (no containers):
@@ -529,6 +532,97 @@ def build_compare() -> None:
     )
 
 
+def _check_js_strings_and_brackets(js_src: str, label: str) -> None:
+    """Pure-Python JS syntax guard: catches raw newlines in string literals and unbalanced brackets."""
+    in_str: str | None = None
+    in_line_comment = False
+    in_block_comment = False
+    escaped = False
+    stack: list[tuple[str, int]] = []
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    closing = {")", "]", "}"}
+    line = 1
+    i = 0
+    n = len(js_src)
+    while i < n:
+        ch = js_src[i]
+        nxt = js_src[i + 1] if i + 1 < n else ""
+        if ch == "\n":
+            if in_str in ("'", '"'):
+                raise ValueError(f"{label}: line {line}: unescaped newline inside {in_str} string literal")
+            in_line_comment = False
+            line += 1
+            i += 1
+            continue
+        if in_line_comment:
+            i += 1
+            continue
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 2
+            else:
+                i += 1
+            continue
+        if in_str is not None:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == in_str:
+                in_str = None
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            i += 2
+            continue
+        if ch in ("'", '"', "`"):
+            in_str = ch
+            i += 1
+            continue
+        if ch in pairs:
+            stack.append((pairs[ch], line))
+        elif ch in closing:
+            if not stack or stack[-1][0] != ch:
+                raise ValueError(f"{label}: line {line}: unmatched '{ch}'")
+            stack.pop()
+        i += 1
+    if in_str is not None:
+        raise ValueError(f"{label}: unterminated {in_str} string literal")
+    if stack:
+        exp, ln = stack[-1]
+        raise ValueError(f"{label}: unclosed delimiter from line {ln} (expected '{exp}')")
+
+
+def validate_generated_html_scripts() -> None:
+    """Verify every inline <script> block in every generated docs/*.html page is valid JS."""
+    script_re = re.compile(r"<script(?:\s[^>]*)?>(.*?)</script>", re.DOTALL | re.IGNORECASE)
+    node_bin = shutil.which("node")
+    checked = 0
+    for html_path in sorted(DOCS.glob("*.html")):
+        text = html_path.read_text(encoding="utf-8")
+        for idx, m in enumerate(script_re.finditer(text)):
+            js_src = m.group(1)
+            if not js_src.strip():
+                continue
+            label = f"{html_path.name}#script[{idx}]"
+            _check_js_strings_and_brackets(js_src, label)
+            if node_bin:
+                with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=True) as tmp:
+                    tmp.write(js_src)
+                    tmp.flush()
+                    res = subprocess.run([node_bin, "--check", tmp.name], capture_output=True, text=True)
+                    if res.returncode != 0:
+                        raise RuntimeError(f"Invalid JS in {label}:\n{res.stderr}")
+            checked += 1
+    print(f"Validated {checked} inline <script> block(s) across docs/*.html" + (" (with node --check)" if node_bin else " (pure-Python guard)"))
+
+
 def main() -> int:
     subprocess.run(["cargo", "build", "--manifest-path", str(ROOT / "Cargo.toml"), "--quiet"], check=True)
     subprocess.run(
@@ -540,6 +634,7 @@ def main() -> int:
     build_keys()
     build_agent()
     build_compare()
+    validate_generated_html_scripts()
     print("Built docs site cleanly under docs/ (index, gallery, keys, agent, compare)")
     return 0
 

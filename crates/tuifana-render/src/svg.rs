@@ -96,11 +96,14 @@ pub fn buffer_to_svg(buffer: &Buffer, theme: &Theme) -> String {
     }
     out.push_str("  </g>\n");
 
-    // Layer 2: Every non-blank cell rendered verbatim at its exact cell position and colors.
+    // Layer 2: Every non-blank cell rendered at its exact cell position and colors.
+    // Block elements and braille patterns are drawn as crisp SVG shapes (`<rect>` / `<circle>`)
+    // so font metrics never leave hairline gaps that make solid bars look striped.
     out.push_str("  <g id=\"cells\">\n");
     for y in area.top()..area.bottom() {
         let row_idx = y.saturating_sub(area.top());
-        let ty = PAD_Y + u32::from(row_idx) * CELL_H + BASELINE_OFFSET;
+        let py = PAD_Y + u32::from(row_idx) * CELL_H;
+        let ty = py + BASELINE_OFFSET;
         for x in area.left()..area.right() {
             let Some(cell) = buffer.cell((x, y)) else {
                 continue;
@@ -121,6 +124,13 @@ pub fn buffer_to_svg(buffer: &Buffer, theme: &Theme) -> String {
             );
             let fg_hex = rgb_hex(fg_rgb);
             let bg_hex = rgb_hex(bg_rgb);
+            let dim = cell.modifier.contains(Modifier::DIM);
+
+            if push_vector_glyph(
+                &mut out, sym, tx, py, col_idx, row_idx, &fg_hex, &bg_hex, dim,
+            ) {
+                continue;
+            }
 
             out.push_str(&format!(
                 "    <text x=\"{tx}\" y=\"{ty}\" fill=\"{fg_hex}\" data-cell=\"{col_idx},{row_idx}\" data-bg=\"{bg_hex}\""
@@ -134,7 +144,7 @@ pub fn buffer_to_svg(buffer: &Buffer, theme: &Theme) -> String {
             if cell.modifier.contains(Modifier::UNDERLINED) {
                 out.push_str(" text-decoration=\"underline\"");
             }
-            if cell.modifier.contains(Modifier::DIM) {
+            if dim {
                 out.push_str(" opacity=\"0.65\"");
             }
             out.push('>');
@@ -144,6 +154,136 @@ pub fn buffer_to_svg(buffer: &Buffer, theme: &Theme) -> String {
     }
     out.push_str("  </g>\n</svg>\n");
     out
+}
+
+/// Emit exact SVG vector geometry for block elements and braille patterns inside the
+/// cell rectangle `(tx, py, CELL_W, CELL_H)` so solid bars, heatmaps, and braille plots
+/// render cleanly with zero font-metric gaps. Returns `true` if handled as vector shapes.
+#[allow(clippy::too_many_arguments)]
+fn push_vector_glyph(
+    out: &mut String,
+    sym: &str,
+    tx: u32,
+    py: u32,
+    col_idx: u16,
+    row_idx: u16,
+    fg_hex: &str,
+    bg_hex: &str,
+    dim: bool,
+) -> bool {
+    let mut chars = sym.chars();
+    let Some(ch) = chars.next() else {
+        return false;
+    };
+    if chars.next().is_some() {
+        return false;
+    }
+
+    let x0 = f64::from(tx);
+    let y0 = f64::from(py);
+    let w = f64::from(CELL_W);
+    let h = f64::from(CELL_H);
+    let dim_attr = if dim { " opacity=\"0.65\"" } else { "" };
+
+    // 1. Braille patterns (U+2800..=U+28FF): 2x4 grid of crisp dots.
+    if ('\u{2800}'..='\u{28FF}').contains(&ch) {
+        let bits = (ch as u32) - 0x2800;
+        const DOTS: [(f64, f64); 8] = [
+            (0.25, 0.125),
+            (0.25, 0.375),
+            (0.25, 0.625),
+            (0.75, 0.125),
+            (0.75, 0.375),
+            (0.75, 0.625),
+            (0.25, 0.875),
+            (0.75, 0.875),
+        ];
+        out.push_str(&format!(
+            "    <g fill=\"{fg_hex}\" data-cell=\"{col_idx},{row_idx}\" data-bg=\"{bg_hex}\"{dim_attr}>"
+        ));
+        for (bit, &(fx, fy)) in DOTS.iter().enumerate() {
+            if (bits >> bit) & 1 != 0 {
+                let cx = x0 + w * fx;
+                let cy = y0 + h * fy;
+                out.push_str(&format!(
+                    "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"1.5\"/>"
+                ));
+            }
+        }
+        out.push_str("</g>\n");
+        return true;
+    }
+
+    // 2. Block elements and shade blocks: exact cell-aligned `<rect>` geometry.
+    let rect_spec: Option<(f64, f64, f64, f64, Option<&str>)> = match ch {
+        '█' => Some((x0, y0, w, h, None)),
+        '▁' => Some((x0, y0 + h * 7.0 / 8.0, w, h / 8.0, None)),
+        '▂' => Some((x0, y0 + h * 6.0 / 8.0, w, h * 2.0 / 8.0, None)),
+        '▃' => Some((x0, y0 + h * 5.0 / 8.0, w, h * 3.0 / 8.0, None)),
+        '▄' => Some((x0, y0 + h * 4.0 / 8.0, w, h * 4.0 / 8.0, None)),
+        '▅' => Some((x0, y0 + h * 3.0 / 8.0, w, h * 5.0 / 8.0, None)),
+        '▆' => Some((x0, y0 + h * 2.0 / 8.0, w, h * 6.0 / 8.0, None)),
+        '▇' => Some((x0, y0 + h / 8.0, w, h * 7.0 / 8.0, None)),
+        '▀' => Some((x0, y0, w, h / 2.0, None)),
+        '▔' => Some((x0, y0, w, h / 8.0, None)),
+        '▉' => Some((x0, y0, w * 7.0 / 8.0, h, None)),
+        '▊' => Some((x0, y0, w * 6.0 / 8.0, h, None)),
+        '▋' => Some((x0, y0, w * 5.0 / 8.0, h, None)),
+        '▌' => Some((x0, y0, w * 4.0 / 8.0, h, None)),
+        '▍' => Some((x0, y0, w * 3.0 / 8.0, h, None)),
+        '▎' => Some((x0, y0, w * 2.0 / 8.0, h, None)),
+        '▏' => Some((x0, y0, w / 8.0, h, None)),
+        '▐' => Some((x0 + w / 2.0, y0, w / 2.0, h, None)),
+        '▕' => Some((x0 + w * 7.0 / 8.0, y0, w / 8.0, h, None)),
+        '░' => Some((x0, y0, w, h, Some("0.25"))),
+        '▒' => Some((x0, y0, w, h, Some("0.50"))),
+        '▓' => Some((x0, y0, w, h, Some("0.75"))),
+        '▖' => Some((x0, y0 + h / 2.0, w / 2.0, h / 2.0, None)),
+        '▗' => Some((x0 + w / 2.0, y0 + h / 2.0, w / 2.0, h / 2.0, None)),
+        '▘' => Some((x0, y0, w / 2.0, h / 2.0, None)),
+        '▝' => Some((x0 + w / 2.0, y0, w / 2.0, h / 2.0, None)),
+        _ => None,
+    };
+
+    if let Some((rx, ry, rw, rh, shade_op)) = rect_spec {
+        let op_attr = match shade_op {
+            Some(op) => format!(" opacity=\"{op}\""),
+            None => dim_attr.to_owned(),
+        };
+        out.push_str(&format!(
+            "    <rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" fill=\"{fg_hex}\" data-cell=\"{col_idx},{row_idx}\" data-bg=\"{bg_hex}\"{op_attr}/>\n"
+        ));
+        return true;
+    }
+
+    // 3. Quadrant compound blocks (▛ ▜ ▙ ▟ ▚ ▞) used in Medium big digits: 2 exact rects.
+    let quad_rects: Option<&[(f64, f64, f64, f64)]> = match ch {
+        '▛' => Some(&[(0.0, 0.0, 1.0, 0.5), (0.0, 0.5, 0.5, 0.5)]),
+        '▜' => Some(&[(0.0, 0.0, 1.0, 0.5), (0.5, 0.5, 0.5, 0.5)]),
+        '▙' => Some(&[(0.0, 0.0, 0.5, 0.5), (0.0, 0.5, 1.0, 0.5)]),
+        '▟' => Some(&[(0.5, 0.0, 0.5, 0.5), (0.0, 0.5, 1.0, 0.5)]),
+        '▚' => Some(&[(0.0, 0.0, 0.5, 0.5), (0.5, 0.5, 0.5, 0.5)]),
+        '▞' => Some(&[(0.5, 0.0, 0.5, 0.5), (0.0, 0.5, 0.5, 0.5)]),
+        _ => None,
+    };
+    if let Some(parts) = quad_rects {
+        out.push_str(&format!(
+            "    <g fill=\"{fg_hex}\" data-cell=\"{col_idx},{row_idx}\" data-bg=\"{bg_hex}\"{dim_attr}>"
+        ));
+        for &(fx, fy, fw, fh) in parts {
+            out.push_str(&format!(
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"/>",
+                x0 + w * fx,
+                y0 + h * fy,
+                w * fw,
+                h * fh
+            ));
+        }
+        out.push_str("</g>\n");
+        return true;
+    }
+
+    false
 }
 
 /// Resolve a cell's effective `(fg_rgb, bg_rgb)` including `REVERSED` modifier and `NoColor`.

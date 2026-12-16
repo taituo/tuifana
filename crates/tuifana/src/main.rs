@@ -205,7 +205,7 @@ fn cmd_tui(
 ) -> Result<(), String> {
     let theme_name = ThemeName::parse(theme_arg)
         .ok_or_else(|| format!("unknown theme '{theme_arg}' (expected kaamos, paper, or mono)"))?;
-    let color_mode = resolve_color_mode(color_mode_arg, theme_name)?;
+    let color_mode = resolve_color_mode(color_mode_arg, theme_name, None)?;
 
     let (mut dash, mut range, is_demo) = if dashboard_arg == "demo" {
         (demo_dashboard(), demo_time_range(), true)
@@ -259,7 +259,7 @@ fn cmd_demo(
 ) -> Result<(), String> {
     let theme_name = ThemeName::parse(theme_arg)
         .ok_or_else(|| format!("unknown theme '{theme_arg}' (expected kaamos, paper, or mono)"))?;
-    let color_mode = resolve_color_mode(color_mode_arg, theme_name)?;
+    let color_mode = resolve_color_mode(color_mode_arg, theme_name, Some(format))?;
     let theme = Theme::from_name(theme_name, color_mode);
 
     let dash = demo_dashboard();
@@ -371,7 +371,7 @@ fn cmd_render(args: RenderCmdArgs<'_>) -> Result<(), String> {
             args.theme
         )
     })?;
-    let color_mode = resolve_color_mode(args.color_mode, theme_name)?;
+    let color_mode = resolve_color_mode(args.color_mode, theme_name, Some(args.format))?;
     let theme = Theme::from_name(theme_name, color_mode);
 
     let (mut dash, mut range, is_demo) = if args.dashboard == "demo" {
@@ -470,11 +470,23 @@ fn select_panel<'a>(
         .find(|p| p.title.to_ascii_lowercase().contains(&lower))
 }
 
-fn resolve_color_mode(arg: &str, theme_name: ThemeName) -> Result<ColorMode, String> {
-    if theme_name == ThemeName::Mono || std::env::var_os("NO_COLOR").is_some() {
+fn resolve_color_mode(
+    arg: &str,
+    theme_name: ThemeName,
+    format: Option<RenderFormat>,
+) -> Result<ColorMode, String> {
+    if theme_name == ThemeName::Mono {
         return Ok(ColorMode::NoColor);
     }
     if arg.eq_ignore_ascii_case("auto") {
+        // Standalone SVG output must never depend on terminal env vars (COLORTERM / NO_COLOR):
+        // always render in full TrueColor unless `--color-mode` or `--theme mono` is passed.
+        if matches!(format, Some(RenderFormat::Svg)) {
+            return Ok(ColorMode::TrueColor);
+        }
+        if std::env::var_os("NO_COLOR").is_some() {
+            return Ok(ColorMode::NoColor);
+        }
         return Ok(detect_terminal_color_mode());
     }
     ColorMode::parse(arg).ok_or_else(|| {

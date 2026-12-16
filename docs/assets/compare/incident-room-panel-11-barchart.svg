@@ -101,12 +101,12 @@
     <text x="107" y="76" fill="#1C2740" data-cell="11,3" data-bg="#0D1424">│</text>
     <text x="107" y="94" fill="#1C2740" data-cell="11,4" data-bg="#0D1424">│</text>
     <text x="107" y="112" fill="#1C2740" data-cell="11,5" data-bg="#0D1424">│</text>
-    <text x="134" y="112" fill="#FF5470" data-cell="14,5" data-bg="#0D1424">▁</text>
-    <text x="143" y="112" fill="#FF5470" data-cell="15,5" data-bg="#0D1424">▁</text>
-    <text x="152" y="112" fill="#FF5470" data-cell="16,5" data-bg="#0D1424">▁</text>
-    <text x="161" y="112" fill="#FF5470" data-cell="17,5" data-bg="#0D1424">▁</text>
-    <text x="170" y="112" fill="#FF5470" data-cell="18,5" data-bg="#0D1424">▁</text>
-    <text x="179" y="112" fill="#FF5470" data-cell="19,5" data-bg="#0D1424">▁</text>
+    <rect x="134.00" y="113.75" width="9.00" height="2.25" fill="#FF5470" data-cell="14,5" data-bg="#0D1424"/>
+    <rect x="143.00" y="113.75" width="9.00" height="2.25" fill="#FF5470" data-cell="15,5" data-bg="#0D1424"/>
+    <rect x="152.00" y="113.75" width="9.00" height="2.25" fill="#FF5470" data-cell="16,5" data-bg="#0D1424"/>
+    <rect x="161.00" y="113.75" width="9.00" height="2.25" fill="#FF5470" data-cell="17,5" data-bg="#0D1424"/>
+    <rect x="170.00" y="113.75" width="9.00" height="2.25" fill="#FF5470" data-cell="18,5" data-bg="#0D1424"/>
+    <rect x="179.00" y="113.75" width="9.00" height="2.25" fill="#FF5470" data-cell="19,5" data-bg="#0D1424"/>
     <text x="26" y="130" fill="#6B7A99" data-cell="2,6" data-bg="#0D1424">1</text>
     <text x="35" y="130" fill="#6B7A99" data-cell="3,6" data-bg="#0D1424">K</text>
     <text x="53" y="130" fill="#6B7A99" data-cell="5,6" data-bg="#0D1424">r</text>
@@ -116,29 +116,29 @@
     <text x="89" y="130" fill="#6B7A99" data-cell="9,6" data-bg="#0D1424">s</text>
     <text x="107" y="130" fill="#1C2740" data-cell="11,6" data-bg="#0D1424">┤</text>
     <text x="116" y="130" fill="#1C2740" data-cell="12,6" data-bg="#0D1424">·</text>
-    <text x="134" y="130" fill="#4DE1C1" data-cell="14,6" data-bg="#8C9EFF">▅</text>
-    <text x="143" y="130" fill="#4DE1C1" data-cell="15,6" data-bg="#8C9EFF">▅</text>
-    <text x="152" y="130" fill="#4DE1C1" data-cell="16,6" data-bg="#8C9EFF">▅</text>
-    <text x="161" y="130" fill="#4DE1C1" data-cell="17,6" data-bg="#8C9EFF">▅</text>
-    <text x="170" y="130" fill="#4DE1C1" data-cell="18,6" data-bg="#8C9EFF">▅</text>
-    <text x="179" y="130" fill="#4DE1C1" data-cell="19,6" data-bg="#8C9EFF">▅</text>
+    <rect x="134.00" y="122.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="14,6" data-bg="#8C9EFF"/>
+    <rect x="143.00" y="122.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="15,6" data-bg="#8C9EFF"/>
+    <rect x="152.00" y="122.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="16,6" data-bg="#8C9EFF"/>
+    <rect x="161.00" y="122.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="17,6" data-bg="#8C9EFF"/>
+    <rect x="170.00" y="122.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="18,6" data-bg="#8C9EFF"/>
+    <rect x="179.00" y="122.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="19,6" data-bg="#8C9EFF"/>
     <text x="188" y="130" fill="#1C2740" data-cell="20,6" data-bg="#0D1424">·</text>
     <text x="206" y="130" fill="#1C2740" data-cell="22,6" data-bg="#0D1424">·</text>
     <text x="224" y="130" fill="#1C2740" data-cell="24,6" data-bg="#0D1424">·</text>
-    <text x="233" y="130" fill="#FF5470" data-cell="25,6" data-bg="#0D1424">▅</text>
-    <text x="242" y="130" fill="#FF5470" data-cell="26,6" data-bg="#0D1424">▅</text>
-    <text x="251" y="130" fill="#FF5470" data-cell="27,6" data-bg="#0D1424">▅</text>
-    <text x="260" y="130" fill="#FF5470" data-cell="28,6" data-bg="#0D1424">▅</text>
-    <text x="269" y="130" fill="#FF5470" data-cell="29,6" data-bg="#0D1424">▅</text>
-    <text x="278" y="130" fill="#FF5470" data-cell="30,6" data-bg="#0D1424">▅</text>
+    <rect x="233.00" y="122.75" width="9.00" height="11.25" fill="#FF5470" data-cell="25,6" data-bg="#0D1424"/>
+    <rect x="242.00" y="122.75" width="9.00" height="11.25" fill="#FF5470" data-cell="26,6" data-bg="#0D1424"/>
+    <rect x="251.00" y="122.75" width="9.00" height="11.25" fill="#FF5470" data-cell="27,6" data-bg="#0D1424"/>
+    <rect x="260.00" y="122.75" width="9.00" height="11.25" fill="#FF5470" data-cell="28,6" data-bg="#0D1424"/>
+    <rect x="269.00" y="122.75" width="9.00" height="11.25" fill="#FF5470" data-cell="29,6" data-bg="#0D1424"/>
+    <rect x="278.00" y="122.75" width="9.00" height="11.25" fill="#FF5470" data-cell="30,6" data-bg="#0D1424"/>
     <text x="296" y="130" fill="#1C2740" data-cell="32,6" data-bg="#0D1424">·</text>
     <text x="314" y="130" fill="#1C2740" data-cell="34,6" data-bg="#0D1424">·</text>
-    <text x="332" y="130" fill="#8C9EFF" data-cell="36,6" data-bg="#0D1424">▂</text>
-    <text x="341" y="130" fill="#8C9EFF" data-cell="37,6" data-bg="#0D1424">▂</text>
-    <text x="350" y="130" fill="#8C9EFF" data-cell="38,6" data-bg="#0D1424">▂</text>
-    <text x="359" y="130" fill="#8C9EFF" data-cell="39,6" data-bg="#0D1424">▂</text>
-    <text x="368" y="130" fill="#8C9EFF" data-cell="40,6" data-bg="#0D1424">▂</text>
-    <text x="377" y="130" fill="#8C9EFF" data-cell="41,6" data-bg="#0D1424">▂</text>
+    <rect x="332.00" y="129.50" width="9.00" height="4.50" fill="#8C9EFF" data-cell="36,6" data-bg="#0D1424"/>
+    <rect x="341.00" y="129.50" width="9.00" height="4.50" fill="#8C9EFF" data-cell="37,6" data-bg="#0D1424"/>
+    <rect x="350.00" y="129.50" width="9.00" height="4.50" fill="#8C9EFF" data-cell="38,6" data-bg="#0D1424"/>
+    <rect x="359.00" y="129.50" width="9.00" height="4.50" fill="#8C9EFF" data-cell="39,6" data-bg="#0D1424"/>
+    <rect x="368.00" y="129.50" width="9.00" height="4.50" fill="#8C9EFF" data-cell="40,6" data-bg="#0D1424"/>
+    <rect x="377.00" y="129.50" width="9.00" height="4.50" fill="#8C9EFF" data-cell="41,6" data-bg="#0D1424"/>
     <text x="386" y="130" fill="#1C2740" data-cell="42,6" data-bg="#0D1424">·</text>
     <text x="404" y="130" fill="#1C2740" data-cell="44,6" data-bg="#0D1424">·</text>
     <text x="422" y="130" fill="#1C2740" data-cell="46,6" data-bg="#0D1424">·</text>
@@ -153,135 +153,135 @@
     <text x="584" y="130" fill="#1C2740" data-cell="64,6" data-bg="#0D1424">·</text>
     <text x="602" y="130" fill="#1C2740" data-cell="66,6" data-bg="#0D1424">·</text>
     <text x="107" y="148" fill="#1C2740" data-cell="11,7" data-bg="#0D1424">│</text>
-    <text x="134" y="148" fill="#4DE1C1" data-cell="14,7" data-bg="#0D1424">█</text>
-    <text x="143" y="148" fill="#4DE1C1" data-cell="15,7" data-bg="#0D1424">█</text>
-    <text x="152" y="148" fill="#4DE1C1" data-cell="16,7" data-bg="#0D1424">█</text>
-    <text x="161" y="148" fill="#4DE1C1" data-cell="17,7" data-bg="#0D1424">█</text>
-    <text x="170" y="148" fill="#4DE1C1" data-cell="18,7" data-bg="#0D1424">█</text>
-    <text x="179" y="148" fill="#4DE1C1" data-cell="19,7" data-bg="#0D1424">█</text>
-    <text x="233" y="148" fill="#8C9EFF" data-cell="25,7" data-bg="#FF5470">▅</text>
-    <text x="242" y="148" fill="#8C9EFF" data-cell="26,7" data-bg="#FF5470">▅</text>
-    <text x="251" y="148" fill="#8C9EFF" data-cell="27,7" data-bg="#FF5470">▅</text>
-    <text x="260" y="148" fill="#8C9EFF" data-cell="28,7" data-bg="#FF5470">▅</text>
-    <text x="269" y="148" fill="#8C9EFF" data-cell="29,7" data-bg="#FF5470">▅</text>
-    <text x="278" y="148" fill="#8C9EFF" data-cell="30,7" data-bg="#FF5470">▅</text>
-    <text x="332" y="148" fill="#4DE1C1" data-cell="36,7" data-bg="#0D1424">█</text>
-    <text x="341" y="148" fill="#4DE1C1" data-cell="37,7" data-bg="#0D1424">█</text>
-    <text x="350" y="148" fill="#4DE1C1" data-cell="38,7" data-bg="#0D1424">█</text>
-    <text x="359" y="148" fill="#4DE1C1" data-cell="39,7" data-bg="#0D1424">█</text>
-    <text x="368" y="148" fill="#4DE1C1" data-cell="40,7" data-bg="#0D1424">█</text>
-    <text x="377" y="148" fill="#4DE1C1" data-cell="41,7" data-bg="#0D1424">█</text>
-    <text x="431" y="148" fill="#FF5470" data-cell="47,7" data-bg="#0D1424">▁</text>
-    <text x="440" y="148" fill="#FF5470" data-cell="48,7" data-bg="#0D1424">▁</text>
-    <text x="449" y="148" fill="#FF5470" data-cell="49,7" data-bg="#0D1424">▁</text>
-    <text x="458" y="148" fill="#FF5470" data-cell="50,7" data-bg="#0D1424">▁</text>
-    <text x="467" y="148" fill="#FF5470" data-cell="51,7" data-bg="#0D1424">▁</text>
-    <text x="476" y="148" fill="#FF5470" data-cell="52,7" data-bg="#0D1424">▁</text>
+    <rect x="134.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="14,7" data-bg="#0D1424"/>
+    <rect x="143.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="15,7" data-bg="#0D1424"/>
+    <rect x="152.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="16,7" data-bg="#0D1424"/>
+    <rect x="161.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="17,7" data-bg="#0D1424"/>
+    <rect x="170.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="18,7" data-bg="#0D1424"/>
+    <rect x="179.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="19,7" data-bg="#0D1424"/>
+    <rect x="233.00" y="149.75" width="9.00" height="2.25" fill="#4DE1C1" data-cell="25,7" data-bg="#FF5470"/>
+    <rect x="242.00" y="149.75" width="9.00" height="2.25" fill="#4DE1C1" data-cell="26,7" data-bg="#FF5470"/>
+    <rect x="251.00" y="149.75" width="9.00" height="2.25" fill="#4DE1C1" data-cell="27,7" data-bg="#FF5470"/>
+    <rect x="260.00" y="149.75" width="9.00" height="2.25" fill="#4DE1C1" data-cell="28,7" data-bg="#FF5470"/>
+    <rect x="269.00" y="149.75" width="9.00" height="2.25" fill="#4DE1C1" data-cell="29,7" data-bg="#FF5470"/>
+    <rect x="278.00" y="149.75" width="9.00" height="2.25" fill="#4DE1C1" data-cell="30,7" data-bg="#FF5470"/>
+    <rect x="332.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="36,7" data-bg="#0D1424"/>
+    <rect x="341.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="37,7" data-bg="#0D1424"/>
+    <rect x="350.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="38,7" data-bg="#0D1424"/>
+    <rect x="359.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="39,7" data-bg="#0D1424"/>
+    <rect x="368.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="40,7" data-bg="#0D1424"/>
+    <rect x="377.00" y="134.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="41,7" data-bg="#0D1424"/>
+    <rect x="431.00" y="149.75" width="9.00" height="2.25" fill="#FF5470" data-cell="47,7" data-bg="#0D1424"/>
+    <rect x="440.00" y="149.75" width="9.00" height="2.25" fill="#FF5470" data-cell="48,7" data-bg="#0D1424"/>
+    <rect x="449.00" y="149.75" width="9.00" height="2.25" fill="#FF5470" data-cell="49,7" data-bg="#0D1424"/>
+    <rect x="458.00" y="149.75" width="9.00" height="2.25" fill="#FF5470" data-cell="50,7" data-bg="#0D1424"/>
+    <rect x="467.00" y="149.75" width="9.00" height="2.25" fill="#FF5470" data-cell="51,7" data-bg="#0D1424"/>
+    <rect x="476.00" y="149.75" width="9.00" height="2.25" fill="#FF5470" data-cell="52,7" data-bg="#0D1424"/>
     <text x="107" y="166" fill="#1C2740" data-cell="11,8" data-bg="#0D1424">│</text>
-    <text x="134" y="166" fill="#4DE1C1" data-cell="14,8" data-bg="#0D1424">█</text>
-    <text x="143" y="166" fill="#4DE1C1" data-cell="15,8" data-bg="#0D1424">█</text>
-    <text x="152" y="166" fill="#4DE1C1" data-cell="16,8" data-bg="#0D1424">█</text>
-    <text x="161" y="166" fill="#4DE1C1" data-cell="17,8" data-bg="#0D1424">█</text>
-    <text x="170" y="166" fill="#4DE1C1" data-cell="18,8" data-bg="#0D1424">█</text>
-    <text x="179" y="166" fill="#4DE1C1" data-cell="19,8" data-bg="#0D1424">█</text>
-    <text x="233" y="166" fill="#4DE1C1" data-cell="25,8" data-bg="#0D1424">█</text>
-    <text x="242" y="166" fill="#4DE1C1" data-cell="26,8" data-bg="#0D1424">█</text>
-    <text x="251" y="166" fill="#4DE1C1" data-cell="27,8" data-bg="#0D1424">█</text>
-    <text x="260" y="166" fill="#4DE1C1" data-cell="28,8" data-bg="#0D1424">█</text>
-    <text x="269" y="166" fill="#4DE1C1" data-cell="29,8" data-bg="#0D1424">█</text>
-    <text x="278" y="166" fill="#4DE1C1" data-cell="30,8" data-bg="#0D1424">█</text>
-    <text x="332" y="166" fill="#4DE1C1" data-cell="36,8" data-bg="#0D1424">█</text>
-    <text x="341" y="166" fill="#4DE1C1" data-cell="37,8" data-bg="#0D1424">█</text>
-    <text x="350" y="166" fill="#4DE1C1" data-cell="38,8" data-bg="#0D1424">█</text>
-    <text x="359" y="166" fill="#4DE1C1" data-cell="39,8" data-bg="#0D1424">█</text>
-    <text x="368" y="166" fill="#4DE1C1" data-cell="40,8" data-bg="#0D1424">█</text>
-    <text x="377" y="166" fill="#4DE1C1" data-cell="41,8" data-bg="#0D1424">█</text>
-    <text x="431" y="166" fill="#8C9EFF" data-cell="47,8" data-bg="#FF5470">▇</text>
-    <text x="440" y="166" fill="#8C9EFF" data-cell="48,8" data-bg="#FF5470">▇</text>
-    <text x="449" y="166" fill="#8C9EFF" data-cell="49,8" data-bg="#FF5470">▇</text>
-    <text x="458" y="166" fill="#8C9EFF" data-cell="50,8" data-bg="#FF5470">▇</text>
-    <text x="467" y="166" fill="#8C9EFF" data-cell="51,8" data-bg="#FF5470">▇</text>
-    <text x="476" y="166" fill="#8C9EFF" data-cell="52,8" data-bg="#FF5470">▇</text>
-    <text x="530" y="166" fill="#8C9EFF" data-cell="58,8" data-bg="#0D1424">▁</text>
-    <text x="539" y="166" fill="#8C9EFF" data-cell="59,8" data-bg="#0D1424">▁</text>
-    <text x="548" y="166" fill="#8C9EFF" data-cell="60,8" data-bg="#0D1424">▁</text>
-    <text x="557" y="166" fill="#8C9EFF" data-cell="61,8" data-bg="#0D1424">▁</text>
-    <text x="566" y="166" fill="#8C9EFF" data-cell="62,8" data-bg="#0D1424">▁</text>
-    <text x="575" y="166" fill="#8C9EFF" data-cell="63,8" data-bg="#0D1424">▁</text>
+    <rect x="134.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="14,8" data-bg="#0D1424"/>
+    <rect x="143.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="15,8" data-bg="#0D1424"/>
+    <rect x="152.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="16,8" data-bg="#0D1424"/>
+    <rect x="161.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="17,8" data-bg="#0D1424"/>
+    <rect x="170.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="18,8" data-bg="#0D1424"/>
+    <rect x="179.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="19,8" data-bg="#0D1424"/>
+    <rect x="233.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="25,8" data-bg="#0D1424"/>
+    <rect x="242.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="26,8" data-bg="#0D1424"/>
+    <rect x="251.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="27,8" data-bg="#0D1424"/>
+    <rect x="260.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="28,8" data-bg="#0D1424"/>
+    <rect x="269.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="29,8" data-bg="#0D1424"/>
+    <rect x="278.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="30,8" data-bg="#0D1424"/>
+    <rect x="332.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="36,8" data-bg="#0D1424"/>
+    <rect x="341.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="37,8" data-bg="#0D1424"/>
+    <rect x="350.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="38,8" data-bg="#0D1424"/>
+    <rect x="359.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="39,8" data-bg="#0D1424"/>
+    <rect x="368.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="40,8" data-bg="#0D1424"/>
+    <rect x="377.00" y="152.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="41,8" data-bg="#0D1424"/>
+    <rect x="431.00" y="158.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="47,8" data-bg="#FF5470"/>
+    <rect x="440.00" y="158.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="48,8" data-bg="#FF5470"/>
+    <rect x="449.00" y="158.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="49,8" data-bg="#FF5470"/>
+    <rect x="458.00" y="158.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="50,8" data-bg="#FF5470"/>
+    <rect x="467.00" y="158.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="51,8" data-bg="#FF5470"/>
+    <rect x="476.00" y="158.75" width="9.00" height="11.25" fill="#4DE1C1" data-cell="52,8" data-bg="#FF5470"/>
+    <rect x="530.00" y="167.75" width="9.00" height="2.25" fill="#8C9EFF" data-cell="58,8" data-bg="#0D1424"/>
+    <rect x="539.00" y="167.75" width="9.00" height="2.25" fill="#8C9EFF" data-cell="59,8" data-bg="#0D1424"/>
+    <rect x="548.00" y="167.75" width="9.00" height="2.25" fill="#8C9EFF" data-cell="60,8" data-bg="#0D1424"/>
+    <rect x="557.00" y="167.75" width="9.00" height="2.25" fill="#8C9EFF" data-cell="61,8" data-bg="#0D1424"/>
+    <rect x="566.00" y="167.75" width="9.00" height="2.25" fill="#8C9EFF" data-cell="62,8" data-bg="#0D1424"/>
+    <rect x="575.00" y="167.75" width="9.00" height="2.25" fill="#8C9EFF" data-cell="63,8" data-bg="#0D1424"/>
     <text x="107" y="184" fill="#1C2740" data-cell="11,9" data-bg="#0D1424">│</text>
-    <text x="134" y="184" fill="#4DE1C1" data-cell="14,9" data-bg="#0D1424">█</text>
-    <text x="143" y="184" fill="#4DE1C1" data-cell="15,9" data-bg="#0D1424">█</text>
-    <text x="152" y="184" fill="#4DE1C1" data-cell="16,9" data-bg="#0D1424">█</text>
-    <text x="161" y="184" fill="#4DE1C1" data-cell="17,9" data-bg="#0D1424">█</text>
-    <text x="170" y="184" fill="#4DE1C1" data-cell="18,9" data-bg="#0D1424">█</text>
-    <text x="179" y="184" fill="#4DE1C1" data-cell="19,9" data-bg="#0D1424">█</text>
-    <text x="233" y="184" fill="#4DE1C1" data-cell="25,9" data-bg="#0D1424">█</text>
-    <text x="242" y="184" fill="#4DE1C1" data-cell="26,9" data-bg="#0D1424">█</text>
-    <text x="251" y="184" fill="#4DE1C1" data-cell="27,9" data-bg="#0D1424">█</text>
-    <text x="260" y="184" fill="#4DE1C1" data-cell="28,9" data-bg="#0D1424">█</text>
-    <text x="269" y="184" fill="#4DE1C1" data-cell="29,9" data-bg="#0D1424">█</text>
-    <text x="278" y="184" fill="#4DE1C1" data-cell="30,9" data-bg="#0D1424">█</text>
-    <text x="332" y="184" fill="#4DE1C1" data-cell="36,9" data-bg="#0D1424">█</text>
-    <text x="341" y="184" fill="#4DE1C1" data-cell="37,9" data-bg="#0D1424">█</text>
-    <text x="350" y="184" fill="#4DE1C1" data-cell="38,9" data-bg="#0D1424">█</text>
-    <text x="359" y="184" fill="#4DE1C1" data-cell="39,9" data-bg="#0D1424">█</text>
-    <text x="368" y="184" fill="#4DE1C1" data-cell="40,9" data-bg="#0D1424">█</text>
-    <text x="377" y="184" fill="#4DE1C1" data-cell="41,9" data-bg="#0D1424">█</text>
-    <text x="431" y="184" fill="#4DE1C1" data-cell="47,9" data-bg="#0D1424">█</text>
-    <text x="440" y="184" fill="#4DE1C1" data-cell="48,9" data-bg="#0D1424">█</text>
-    <text x="449" y="184" fill="#4DE1C1" data-cell="49,9" data-bg="#0D1424">█</text>
-    <text x="458" y="184" fill="#4DE1C1" data-cell="50,9" data-bg="#0D1424">█</text>
-    <text x="467" y="184" fill="#4DE1C1" data-cell="51,9" data-bg="#0D1424">█</text>
-    <text x="476" y="184" fill="#4DE1C1" data-cell="52,9" data-bg="#0D1424">█</text>
-    <text x="530" y="184" fill="#4DE1C1" data-cell="58,9" data-bg="#0D1424">█</text>
-    <text x="539" y="184" fill="#4DE1C1" data-cell="59,9" data-bg="#0D1424">█</text>
-    <text x="548" y="184" fill="#4DE1C1" data-cell="60,9" data-bg="#0D1424">█</text>
-    <text x="557" y="184" fill="#4DE1C1" data-cell="61,9" data-bg="#0D1424">█</text>
-    <text x="566" y="184" fill="#4DE1C1" data-cell="62,9" data-bg="#0D1424">█</text>
-    <text x="575" y="184" fill="#4DE1C1" data-cell="63,9" data-bg="#0D1424">█</text>
+    <rect x="134.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="14,9" data-bg="#0D1424"/>
+    <rect x="143.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="15,9" data-bg="#0D1424"/>
+    <rect x="152.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="16,9" data-bg="#0D1424"/>
+    <rect x="161.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="17,9" data-bg="#0D1424"/>
+    <rect x="170.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="18,9" data-bg="#0D1424"/>
+    <rect x="179.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="19,9" data-bg="#0D1424"/>
+    <rect x="233.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="25,9" data-bg="#0D1424"/>
+    <rect x="242.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="26,9" data-bg="#0D1424"/>
+    <rect x="251.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="27,9" data-bg="#0D1424"/>
+    <rect x="260.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="28,9" data-bg="#0D1424"/>
+    <rect x="269.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="29,9" data-bg="#0D1424"/>
+    <rect x="278.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="30,9" data-bg="#0D1424"/>
+    <rect x="332.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="36,9" data-bg="#0D1424"/>
+    <rect x="341.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="37,9" data-bg="#0D1424"/>
+    <rect x="350.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="38,9" data-bg="#0D1424"/>
+    <rect x="359.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="39,9" data-bg="#0D1424"/>
+    <rect x="368.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="40,9" data-bg="#0D1424"/>
+    <rect x="377.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="41,9" data-bg="#0D1424"/>
+    <rect x="431.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="47,9" data-bg="#0D1424"/>
+    <rect x="440.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="48,9" data-bg="#0D1424"/>
+    <rect x="449.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="49,9" data-bg="#0D1424"/>
+    <rect x="458.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="50,9" data-bg="#0D1424"/>
+    <rect x="467.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="51,9" data-bg="#0D1424"/>
+    <rect x="476.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="52,9" data-bg="#0D1424"/>
+    <rect x="530.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="58,9" data-bg="#0D1424"/>
+    <rect x="539.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="59,9" data-bg="#0D1424"/>
+    <rect x="548.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="60,9" data-bg="#0D1424"/>
+    <rect x="557.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="61,9" data-bg="#0D1424"/>
+    <rect x="566.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="62,9" data-bg="#0D1424"/>
+    <rect x="575.00" y="170.00" width="9.00" height="18.00" fill="#4DE1C1" data-cell="63,9" data-bg="#0D1424"/>
     <text x="89" y="202" fill="#6B7A99" data-cell="9,10" data-bg="#0D1424">0</text>
     <text x="107" y="202" fill="#1C2740" data-cell="11,10" data-bg="#0D1424">┤</text>
     <text x="116" y="202" fill="#1C2740" data-cell="12,10" data-bg="#0D1424">·</text>
-    <text x="134" y="202" fill="#4DE1C1" data-cell="14,10" data-bg="#0D1424">▀</text>
-    <text x="143" y="202" fill="#4DE1C1" data-cell="15,10" data-bg="#0D1424">▀</text>
-    <text x="152" y="202" fill="#4DE1C1" data-cell="16,10" data-bg="#0D1424">▀</text>
-    <text x="161" y="202" fill="#4DE1C1" data-cell="17,10" data-bg="#0D1424">▀</text>
-    <text x="170" y="202" fill="#4DE1C1" data-cell="18,10" data-bg="#0D1424">▀</text>
-    <text x="179" y="202" fill="#4DE1C1" data-cell="19,10" data-bg="#0D1424">▀</text>
+    <rect x="134.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="14,10" data-bg="#0D1424"/>
+    <rect x="143.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="15,10" data-bg="#0D1424"/>
+    <rect x="152.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="16,10" data-bg="#0D1424"/>
+    <rect x="161.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="17,10" data-bg="#0D1424"/>
+    <rect x="170.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="18,10" data-bg="#0D1424"/>
+    <rect x="179.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="19,10" data-bg="#0D1424"/>
     <text x="188" y="202" fill="#1C2740" data-cell="20,10" data-bg="#0D1424">·</text>
     <text x="206" y="202" fill="#1C2740" data-cell="22,10" data-bg="#0D1424">·</text>
     <text x="224" y="202" fill="#1C2740" data-cell="24,10" data-bg="#0D1424">·</text>
-    <text x="233" y="202" fill="#4DE1C1" data-cell="25,10" data-bg="#0D1424">▀</text>
-    <text x="242" y="202" fill="#4DE1C1" data-cell="26,10" data-bg="#0D1424">▀</text>
-    <text x="251" y="202" fill="#4DE1C1" data-cell="27,10" data-bg="#0D1424">▀</text>
-    <text x="260" y="202" fill="#4DE1C1" data-cell="28,10" data-bg="#0D1424">▀</text>
-    <text x="269" y="202" fill="#4DE1C1" data-cell="29,10" data-bg="#0D1424">▀</text>
-    <text x="278" y="202" fill="#4DE1C1" data-cell="30,10" data-bg="#0D1424">▀</text>
+    <rect x="233.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="25,10" data-bg="#0D1424"/>
+    <rect x="242.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="26,10" data-bg="#0D1424"/>
+    <rect x="251.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="27,10" data-bg="#0D1424"/>
+    <rect x="260.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="28,10" data-bg="#0D1424"/>
+    <rect x="269.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="29,10" data-bg="#0D1424"/>
+    <rect x="278.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="30,10" data-bg="#0D1424"/>
     <text x="296" y="202" fill="#1C2740" data-cell="32,10" data-bg="#0D1424">·</text>
     <text x="314" y="202" fill="#1C2740" data-cell="34,10" data-bg="#0D1424">·</text>
-    <text x="332" y="202" fill="#4DE1C1" data-cell="36,10" data-bg="#0D1424">▀</text>
-    <text x="341" y="202" fill="#4DE1C1" data-cell="37,10" data-bg="#0D1424">▀</text>
-    <text x="350" y="202" fill="#4DE1C1" data-cell="38,10" data-bg="#0D1424">▀</text>
-    <text x="359" y="202" fill="#4DE1C1" data-cell="39,10" data-bg="#0D1424">▀</text>
-    <text x="368" y="202" fill="#4DE1C1" data-cell="40,10" data-bg="#0D1424">▀</text>
-    <text x="377" y="202" fill="#4DE1C1" data-cell="41,10" data-bg="#0D1424">▀</text>
+    <rect x="332.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="36,10" data-bg="#0D1424"/>
+    <rect x="341.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="37,10" data-bg="#0D1424"/>
+    <rect x="350.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="38,10" data-bg="#0D1424"/>
+    <rect x="359.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="39,10" data-bg="#0D1424"/>
+    <rect x="368.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="40,10" data-bg="#0D1424"/>
+    <rect x="377.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="41,10" data-bg="#0D1424"/>
     <text x="386" y="202" fill="#1C2740" data-cell="42,10" data-bg="#0D1424">·</text>
     <text x="404" y="202" fill="#1C2740" data-cell="44,10" data-bg="#0D1424">·</text>
     <text x="422" y="202" fill="#1C2740" data-cell="46,10" data-bg="#0D1424">·</text>
-    <text x="431" y="202" fill="#4DE1C1" data-cell="47,10" data-bg="#0D1424">▀</text>
-    <text x="440" y="202" fill="#4DE1C1" data-cell="48,10" data-bg="#0D1424">▀</text>
-    <text x="449" y="202" fill="#4DE1C1" data-cell="49,10" data-bg="#0D1424">▀</text>
-    <text x="458" y="202" fill="#4DE1C1" data-cell="50,10" data-bg="#0D1424">▀</text>
-    <text x="467" y="202" fill="#4DE1C1" data-cell="51,10" data-bg="#0D1424">▀</text>
-    <text x="476" y="202" fill="#4DE1C1" data-cell="52,10" data-bg="#0D1424">▀</text>
+    <rect x="431.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="47,10" data-bg="#0D1424"/>
+    <rect x="440.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="48,10" data-bg="#0D1424"/>
+    <rect x="449.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="49,10" data-bg="#0D1424"/>
+    <rect x="458.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="50,10" data-bg="#0D1424"/>
+    <rect x="467.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="51,10" data-bg="#0D1424"/>
+    <rect x="476.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="52,10" data-bg="#0D1424"/>
     <text x="494" y="202" fill="#1C2740" data-cell="54,10" data-bg="#0D1424">·</text>
     <text x="512" y="202" fill="#1C2740" data-cell="56,10" data-bg="#0D1424">·</text>
-    <text x="530" y="202" fill="#4DE1C1" data-cell="58,10" data-bg="#0D1424">▀</text>
-    <text x="539" y="202" fill="#4DE1C1" data-cell="59,10" data-bg="#0D1424">▀</text>
-    <text x="548" y="202" fill="#4DE1C1" data-cell="60,10" data-bg="#0D1424">▀</text>
-    <text x="557" y="202" fill="#4DE1C1" data-cell="61,10" data-bg="#0D1424">▀</text>
-    <text x="566" y="202" fill="#4DE1C1" data-cell="62,10" data-bg="#0D1424">▀</text>
-    <text x="575" y="202" fill="#4DE1C1" data-cell="63,10" data-bg="#0D1424">▀</text>
+    <rect x="530.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="58,10" data-bg="#0D1424"/>
+    <rect x="539.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="59,10" data-bg="#0D1424"/>
+    <rect x="548.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="60,10" data-bg="#0D1424"/>
+    <rect x="557.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="61,10" data-bg="#0D1424"/>
+    <rect x="566.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="62,10" data-bg="#0D1424"/>
+    <rect x="575.00" y="188.00" width="9.00" height="9.00" fill="#4DE1C1" data-cell="63,10" data-bg="#0D1424"/>
     <text x="584" y="202" fill="#1C2740" data-cell="64,10" data-bg="#0D1424">·</text>
     <text x="602" y="202" fill="#1C2740" data-cell="66,10" data-bg="#0D1424">·</text>
     <text x="107" y="220" fill="#1C2740" data-cell="11,11" data-bg="#0D1424">└</text>
@@ -394,22 +394,34 @@
     <text x="197" y="256" fill="#DCE6F5" data-cell="21,13" data-bg="#0D1424">4</text>
     <text x="206" y="256" fill="#DCE6F5" data-cell="22,13" data-bg="#0D1424">x</text>
     <text x="215" y="256" fill="#DCE6F5" data-cell="23,13" data-bg="#0D1424">x</text>
-    <text x="233" y="256" fill="#6B7A99" data-cell="25,13" data-bg="#0D1424">2</text>
-    <text x="242" y="256" fill="#6B7A99" data-cell="26,13" data-bg="#0D1424">2</text>
-    <text x="260" y="256" fill="#6B7A99" data-cell="28,13" data-bg="#0D1424">r</text>
-    <text x="269" y="256" fill="#6B7A99" data-cell="29,13" data-bg="#0D1424">e</text>
-    <text x="278" y="256" fill="#6B7A99" data-cell="30,13" data-bg="#0D1424">q</text>
-    <text x="287" y="256" fill="#6B7A99" data-cell="31,13" data-bg="#0D1424">/</text>
-    <text x="296" y="256" fill="#6B7A99" data-cell="32,13" data-bg="#0D1424">s</text>
-    <text x="323" y="256" fill="#FF5470" data-cell="35,13" data-bg="#0D1424">━</text>
-    <text x="341" y="256" fill="#DCE6F5" data-cell="37,13" data-bg="#0D1424">5</text>
-    <text x="350" y="256" fill="#DCE6F5" data-cell="38,13" data-bg="#0D1424">x</text>
-    <text x="359" y="256" fill="#DCE6F5" data-cell="39,13" data-bg="#0D1424">x</text>
-    <text x="377" y="256" fill="#6B7A99" data-cell="41,13" data-bg="#0D1424">4</text>
-    <text x="395" y="256" fill="#6B7A99" data-cell="43,13" data-bg="#0D1424">r</text>
-    <text x="404" y="256" fill="#6B7A99" data-cell="44,13" data-bg="#0D1424">e</text>
-    <text x="413" y="256" fill="#6B7A99" data-cell="45,13" data-bg="#0D1424">q</text>
-    <text x="422" y="256" fill="#6B7A99" data-cell="46,13" data-bg="#0D1424">/</text>
-    <text x="431" y="256" fill="#6B7A99" data-cell="47,13" data-bg="#0D1424">s</text>
+    <text x="233" y="256" fill="#DCE6F5" data-cell="25,13" data-bg="#0D1424">(</text>
+    <text x="242" y="256" fill="#DCE6F5" data-cell="26,13" data-bg="#0D1424">&lt;</text>
+    <text x="251" y="256" fill="#DCE6F5" data-cell="27,13" data-bg="#0D1424">1</text>
+    <text x="260" y="256" fill="#DCE6F5" data-cell="28,13" data-bg="#0D1424">p</text>
+    <text x="269" y="256" fill="#DCE6F5" data-cell="29,13" data-bg="#0D1424">x</text>
+    <text x="278" y="256" fill="#DCE6F5" data-cell="30,13" data-bg="#0D1424">)</text>
+    <text x="296" y="256" fill="#6B7A99" data-cell="32,13" data-bg="#0D1424">2</text>
+    <text x="305" y="256" fill="#6B7A99" data-cell="33,13" data-bg="#0D1424">2</text>
+    <text x="323" y="256" fill="#6B7A99" data-cell="35,13" data-bg="#0D1424">r</text>
+    <text x="332" y="256" fill="#6B7A99" data-cell="36,13" data-bg="#0D1424">e</text>
+    <text x="341" y="256" fill="#6B7A99" data-cell="37,13" data-bg="#0D1424">q</text>
+    <text x="350" y="256" fill="#6B7A99" data-cell="38,13" data-bg="#0D1424">/</text>
+    <text x="359" y="256" fill="#6B7A99" data-cell="39,13" data-bg="#0D1424">s</text>
+    <text x="386" y="256" fill="#FF5470" data-cell="42,13" data-bg="#0D1424">━</text>
+    <text x="404" y="256" fill="#DCE6F5" data-cell="44,13" data-bg="#0D1424">5</text>
+    <text x="413" y="256" fill="#DCE6F5" data-cell="45,13" data-bg="#0D1424">x</text>
+    <text x="422" y="256" fill="#DCE6F5" data-cell="46,13" data-bg="#0D1424">x</text>
+    <text x="440" y="256" fill="#DCE6F5" data-cell="48,13" data-bg="#0D1424">(</text>
+    <text x="449" y="256" fill="#DCE6F5" data-cell="49,13" data-bg="#0D1424">&lt;</text>
+    <text x="458" y="256" fill="#DCE6F5" data-cell="50,13" data-bg="#0D1424">1</text>
+    <text x="467" y="256" fill="#DCE6F5" data-cell="51,13" data-bg="#0D1424">p</text>
+    <text x="476" y="256" fill="#DCE6F5" data-cell="52,13" data-bg="#0D1424">x</text>
+    <text x="485" y="256" fill="#DCE6F5" data-cell="53,13" data-bg="#0D1424">)</text>
+    <text x="503" y="256" fill="#6B7A99" data-cell="55,13" data-bg="#0D1424">4</text>
+    <text x="521" y="256" fill="#6B7A99" data-cell="57,13" data-bg="#0D1424">r</text>
+    <text x="530" y="256" fill="#6B7A99" data-cell="58,13" data-bg="#0D1424">e</text>
+    <text x="539" y="256" fill="#6B7A99" data-cell="59,13" data-bg="#0D1424">q</text>
+    <text x="548" y="256" fill="#6B7A99" data-cell="60,13" data-bg="#0D1424">/</text>
+    <text x="557" y="256" fill="#6B7A99" data-cell="61,13" data-bg="#0D1424">s</text>
   </g>
 </svg>

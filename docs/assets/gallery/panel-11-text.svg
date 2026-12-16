@@ -205,7 +205,7 @@
     <text x="422" y="130" fill="#DCE6F5" data-cell="46,6" data-bg="#0D1424">a</text>
     <text x="431" y="130" fill="#DCE6F5" data-cell="47,6" data-bg="#0D1424">d</text>
     <text x="440" y="130" fill="#DCE6F5" data-cell="48,6" data-bg="#0D1424">.</text>
-    <text x="26" y="166" fill="#1C2740" data-cell="2,8" data-bg="#0D1424">▎</text>
+    <rect x="26.00" y="152.00" width="2.25" height="18.00" fill="#1C2740" data-cell="2,8" data-bg="#0D1424"/>
     <text x="44" y="166" fill="#6B7A99" data-cell="4,8" data-bg="#0D1424">R</text>
     <text x="53" y="166" fill="#6B7A99" data-cell="5,8" data-bg="#0D1424">e</text>
     <text x="62" y="166" fill="#6B7A99" data-cell="6,8" data-bg="#0D1424">a</text>

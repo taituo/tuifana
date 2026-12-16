@@ -817,6 +817,9 @@
                 "color": "red"
               }
             ]
+          },
+          "color": {
+            "mode": "thresholds"
           }
         },
         "overrides": []
@@ -830,7 +833,29 @@
         "basemap": {
           "name": "OpenStreetMap",
           "type": "osm-standard"
-        }
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Edge POPs",
+            "config": {
+              "style": {
+                "color": {
+                  "field": "p99_ms"
+                },
+                "size": {
+                  "field": "p99_ms",
+                  "min": 6,
+                  "max": 18
+                },
+                "symbol": {
+                  "fixed": "img/icons/marker/circle.svg",
+                  "mode": "fixed"
+                }
+              }
+            }
+          }
+        ]
       }
     }
   ],

@@ -106,29 +106,29 @@
     <text x="71" y="40" fill="#DCE6F5" data-cell="7,1" data-bg="#0D1424">o</text>
     <text x="80" y="40" fill="#DCE6F5" data-cell="8,1" data-bg="#0D1424">u</text>
     <text x="89" y="40" fill="#DCE6F5" data-cell="9,1" data-bg="#0D1424">t</text>
-    <text x="188" y="40" fill="#070B14" data-cell="20,1" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="188.00" y="26.00" width="1.12" height="18.00" fill="#070B14" data-cell="20,1" data-bg="#4ADE9C"/>
     <text x="251" y="40" fill="#070B14" data-cell="27,1" data-bg="#4ADE9C" font-weight="bold">●</text>
     <text x="269" y="40" fill="#070B14" data-cell="29,1" data-bg="#4ADE9C" font-weight="bold">O</text>
     <text x="278" y="40" fill="#070B14" data-cell="30,1" data-bg="#4ADE9C" font-weight="bold">K</text>
-    <text x="350" y="40" fill="#070B14" data-cell="38,1" data-bg="#FFC857" font-weight="bold">▏</text>
+    <rect x="350.00" y="26.00" width="1.12" height="18.00" fill="#070B14" data-cell="38,1" data-bg="#FFC857"/>
     <text x="377" y="40" fill="#070B14" data-cell="41,1" data-bg="#FFC857" font-weight="bold">▲</text>
-    <text x="395" y="40" fill="#070B14" data-cell="43,1" data-bg="#FF5470" font-weight="bold">▏</text>
+    <rect x="395.00" y="26.00" width="1.12" height="18.00" fill="#070B14" data-cell="43,1" data-bg="#FF5470"/>
     <text x="404" y="40" fill="#070B14" data-cell="44,1" data-bg="#FF5470" font-weight="bold">✖</text>
     <text x="422" y="40" fill="#070B14" data-cell="46,1" data-bg="#FF5470" font-weight="bold">D</text>
     <text x="431" y="40" fill="#070B14" data-cell="47,1" data-bg="#FF5470" font-weight="bold">O</text>
     <text x="440" y="40" fill="#070B14" data-cell="48,1" data-bg="#FF5470" font-weight="bold">W</text>
     <text x="449" y="40" fill="#070B14" data-cell="49,1" data-bg="#FF5470" font-weight="bold">N</text>
-    <text x="467" y="40" fill="#070B14" data-cell="51,1" data-bg="#FFC857" font-weight="bold">▏</text>
+    <rect x="467.00" y="26.00" width="1.12" height="18.00" fill="#070B14" data-cell="51,1" data-bg="#FFC857"/>
     <text x="485" y="40" fill="#070B14" data-cell="53,1" data-bg="#FFC857" font-weight="bold">▲</text>
-    <text x="494" y="40" fill="#070B14" data-cell="54,1" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="494.00" y="26.00" width="1.12" height="18.00" fill="#070B14" data-cell="54,1" data-bg="#4ADE9C"/>
     <text x="539" y="40" fill="#070B14" data-cell="59,1" data-bg="#4ADE9C" font-weight="bold">●</text>
     <text x="557" y="40" fill="#070B14" data-cell="61,1" data-bg="#4ADE9C" font-weight="bold">O</text>
     <text x="566" y="40" fill="#070B14" data-cell="62,1" data-bg="#4ADE9C" font-weight="bold">K</text>
-    <text x="188" y="58" fill="#070B14" data-cell="20,2" data-bg="#4ADE9C" font-weight="bold">▏</text>
-    <text x="350" y="58" fill="#070B14" data-cell="38,2" data-bg="#FFC857" font-weight="bold">▏</text>
-    <text x="395" y="58" fill="#070B14" data-cell="43,2" data-bg="#FF5470" font-weight="bold">▏</text>
-    <text x="467" y="58" fill="#070B14" data-cell="51,2" data-bg="#FFC857" font-weight="bold">▏</text>
-    <text x="494" y="58" fill="#070B14" data-cell="54,2" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="188.00" y="44.00" width="1.12" height="18.00" fill="#070B14" data-cell="20,2" data-bg="#4ADE9C"/>
+    <rect x="350.00" y="44.00" width="1.12" height="18.00" fill="#070B14" data-cell="38,2" data-bg="#FFC857"/>
+    <rect x="395.00" y="44.00" width="1.12" height="18.00" fill="#070B14" data-cell="43,2" data-bg="#FF5470"/>
+    <rect x="467.00" y="44.00" width="1.12" height="18.00" fill="#070B14" data-cell="51,2" data-bg="#FFC857"/>
+    <rect x="494.00" y="44.00" width="1.12" height="18.00" fill="#070B14" data-cell="54,2" data-bg="#4ADE9C"/>
     <text x="26" y="94" fill="#DCE6F5" data-cell="2,4" data-bg="#0D1424">a</text>
     <text x="35" y="94" fill="#DCE6F5" data-cell="3,4" data-bg="#0D1424">p</text>
     <text x="44" y="94" fill="#DCE6F5" data-cell="4,4" data-bg="#0D1424">i</text>
@@ -140,11 +140,11 @@
     <text x="98" y="94" fill="#DCE6F5" data-cell="10,4" data-bg="#0D1424">w</text>
     <text x="107" y="94" fill="#DCE6F5" data-cell="11,4" data-bg="#0D1424">a</text>
     <text x="116" y="94" fill="#DCE6F5" data-cell="12,4" data-bg="#0D1424">y</text>
-    <text x="188" y="94" fill="#070B14" data-cell="20,4" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="188.00" y="80.00" width="1.12" height="18.00" fill="#070B14" data-cell="20,4" data-bg="#4ADE9C"/>
     <text x="260" y="94" fill="#070B14" data-cell="28,4" data-bg="#4ADE9C" font-weight="bold">●</text>
     <text x="278" y="94" fill="#070B14" data-cell="30,4" data-bg="#4ADE9C" font-weight="bold">O</text>
     <text x="287" y="94" fill="#070B14" data-cell="31,4" data-bg="#4ADE9C" font-weight="bold">K</text>
-    <text x="359" y="94" fill="#070B14" data-cell="39,4" data-bg="#FFC857" font-weight="bold">▏</text>
+    <rect x="359.00" y="80.00" width="1.12" height="18.00" fill="#070B14" data-cell="39,4" data-bg="#FFC857"/>
     <text x="368" y="94" fill="#070B14" data-cell="40,4" data-bg="#FFC857" font-weight="bold">▲</text>
     <text x="386" y="94" fill="#070B14" data-cell="42,4" data-bg="#FFC857" font-weight="bold">D</text>
     <text x="395" y="94" fill="#070B14" data-cell="43,4" data-bg="#FFC857" font-weight="bold">E</text>
@@ -154,13 +154,13 @@
     <text x="431" y="94" fill="#070B14" data-cell="47,4" data-bg="#FFC857" font-weight="bold">D</text>
     <text x="440" y="94" fill="#070B14" data-cell="48,4" data-bg="#FFC857" font-weight="bold">E</text>
     <text x="449" y="94" fill="#070B14" data-cell="49,4" data-bg="#FFC857" font-weight="bold">D</text>
-    <text x="467" y="94" fill="#070B14" data-cell="51,4" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="467.00" y="80.00" width="1.12" height="18.00" fill="#070B14" data-cell="51,4" data-bg="#4ADE9C"/>
     <text x="521" y="94" fill="#070B14" data-cell="57,4" data-bg="#4ADE9C" font-weight="bold">●</text>
     <text x="539" y="94" fill="#070B14" data-cell="59,4" data-bg="#4ADE9C" font-weight="bold">O</text>
     <text x="548" y="94" fill="#070B14" data-cell="60,4" data-bg="#4ADE9C" font-weight="bold">K</text>
-    <text x="188" y="112" fill="#070B14" data-cell="20,5" data-bg="#4ADE9C" font-weight="bold">▏</text>
-    <text x="359" y="112" fill="#070B14" data-cell="39,5" data-bg="#FFC857" font-weight="bold">▏</text>
-    <text x="467" y="112" fill="#070B14" data-cell="51,5" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="188.00" y="98.00" width="1.12" height="18.00" fill="#070B14" data-cell="20,5" data-bg="#4ADE9C"/>
+    <rect x="359.00" y="98.00" width="1.12" height="18.00" fill="#070B14" data-cell="39,5" data-bg="#FFC857"/>
+    <rect x="467.00" y="98.00" width="1.12" height="18.00" fill="#070B14" data-cell="51,5" data-bg="#4ADE9C"/>
     <text x="26" y="148" fill="#DCE6F5" data-cell="2,7" data-bg="#0D1424">p</text>
     <text x="35" y="148" fill="#DCE6F5" data-cell="3,7" data-bg="#0D1424">o</text>
     <text x="44" y="148" fill="#DCE6F5" data-cell="4,7" data-bg="#0D1424">s</text>
@@ -177,25 +177,25 @@
     <text x="143" y="148" fill="#DCE6F5" data-cell="15,7" data-bg="#0D1424">a</text>
     <text x="152" y="148" fill="#DCE6F5" data-cell="16,7" data-bg="#0D1424">r</text>
     <text x="161" y="148" fill="#DCE6F5" data-cell="17,7" data-bg="#0D1424">y</text>
-    <text x="188" y="148" fill="#070B14" data-cell="20,7" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="188.00" y="134.00" width="1.12" height="18.00" fill="#070B14" data-cell="20,7" data-bg="#4ADE9C"/>
     <text x="251" y="148" fill="#070B14" data-cell="27,7" data-bg="#4ADE9C" font-weight="bold">●</text>
     <text x="269" y="148" fill="#070B14" data-cell="29,7" data-bg="#4ADE9C" font-weight="bold">O</text>
     <text x="278" y="148" fill="#070B14" data-cell="30,7" data-bg="#4ADE9C" font-weight="bold">K</text>
-    <text x="350" y="148" fill="#070B14" data-cell="38,7" data-bg="#FFC857" font-weight="bold">▏</text>
+    <rect x="350.00" y="134.00" width="1.12" height="18.00" fill="#070B14" data-cell="38,7" data-bg="#FFC857"/>
     <text x="359" y="148" fill="#070B14" data-cell="39,7" data-bg="#FFC857" font-weight="bold">W</text>
     <text x="368" y="148" fill="#070B14" data-cell="40,7" data-bg="#FFC857" font-weight="bold">A</text>
     <text x="377" y="148" fill="#070B14" data-cell="41,7" data-bg="#FFC857" font-weight="bold">R</text>
     <text x="386" y="148" fill="#070B14" data-cell="42,7" data-bg="#FFC857" font-weight="bold">N</text>
-    <text x="395" y="148" fill="#070B14" data-cell="43,7" data-bg="#FFC857" font-weight="bold">▕</text>
+    <rect x="402.88" y="134.00" width="1.12" height="18.00" fill="#070B14" data-cell="43,7" data-bg="#FFC857"/>
     <text x="458" y="148" fill="#070B14" data-cell="50,7" data-bg="#FFC857" font-weight="bold">▲</text>
-    <text x="467" y="148" fill="#070B14" data-cell="51,7" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="467.00" y="134.00" width="1.12" height="18.00" fill="#070B14" data-cell="51,7" data-bg="#4ADE9C"/>
     <text x="521" y="148" fill="#070B14" data-cell="57,7" data-bg="#4ADE9C" font-weight="bold">●</text>
     <text x="539" y="148" fill="#070B14" data-cell="59,7" data-bg="#4ADE9C" font-weight="bold">O</text>
     <text x="548" y="148" fill="#070B14" data-cell="60,7" data-bg="#4ADE9C" font-weight="bold">K</text>
-    <text x="188" y="166" fill="#070B14" data-cell="20,8" data-bg="#4ADE9C" font-weight="bold">▏</text>
-    <text x="350" y="166" fill="#070B14" data-cell="38,8" data-bg="#FFC857" font-weight="bold">▏</text>
-    <text x="395" y="166" fill="#070B14" data-cell="43,8" data-bg="#FFC857" font-weight="bold">▕</text>
-    <text x="467" y="166" fill="#070B14" data-cell="51,8" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="188.00" y="152.00" width="1.12" height="18.00" fill="#070B14" data-cell="20,8" data-bg="#4ADE9C"/>
+    <rect x="350.00" y="152.00" width="1.12" height="18.00" fill="#070B14" data-cell="38,8" data-bg="#FFC857"/>
+    <rect x="402.88" y="152.00" width="1.12" height="18.00" fill="#070B14" data-cell="43,8" data-bg="#FFC857"/>
+    <rect x="467.00" y="152.00" width="1.12" height="18.00" fill="#070B14" data-cell="51,8" data-bg="#4ADE9C"/>
     <text x="26" y="202" fill="#DCE6F5" data-cell="2,10" data-bg="#0D1424">r</text>
     <text x="35" y="202" fill="#DCE6F5" data-cell="3,10" data-bg="#0D1424">e</text>
     <text x="44" y="202" fill="#DCE6F5" data-cell="4,10" data-bg="#0D1424">d</text>
@@ -207,11 +207,11 @@
     <text x="98" y="202" fill="#DCE6F5" data-cell="10,10" data-bg="#0D1424">c</text>
     <text x="107" y="202" fill="#DCE6F5" data-cell="11,10" data-bg="#0D1424">h</text>
     <text x="116" y="202" fill="#DCE6F5" data-cell="12,10" data-bg="#0D1424">e</text>
-    <text x="188" y="202" fill="#070B14" data-cell="20,10" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="188.00" y="188.00" width="1.12" height="18.00" fill="#070B14" data-cell="20,10" data-bg="#4ADE9C"/>
     <text x="314" y="202" fill="#070B14" data-cell="34,10" data-bg="#4ADE9C" font-weight="bold">●</text>
     <text x="332" y="202" fill="#070B14" data-cell="36,10" data-bg="#4ADE9C" font-weight="bold">O</text>
     <text x="341" y="202" fill="#070B14" data-cell="37,10" data-bg="#4ADE9C" font-weight="bold">K</text>
-    <text x="467" y="202" fill="#070B14" data-cell="51,10" data-bg="#5BC0FF" font-weight="bold">▏</text>
+    <rect x="467.00" y="188.00" width="1.12" height="18.00" fill="#070B14" data-cell="51,10" data-bg="#5BC0FF"/>
     <text x="476" y="202" fill="#070B14" data-cell="52,10" data-bg="#5BC0FF" font-weight="bold">W</text>
     <text x="485" y="202" fill="#070B14" data-cell="53,10" data-bg="#5BC0FF" font-weight="bold">A</text>
     <text x="494" y="202" fill="#070B14" data-cell="54,10" data-bg="#5BC0FF" font-weight="bold">R</text>
@@ -219,13 +219,13 @@
     <text x="512" y="202" fill="#070B14" data-cell="56,10" data-bg="#5BC0FF" font-weight="bold">I</text>
     <text x="521" y="202" fill="#070B14" data-cell="57,10" data-bg="#5BC0FF" font-weight="bold">N</text>
     <text x="530" y="202" fill="#070B14" data-cell="58,10" data-bg="#5BC0FF" font-weight="bold">G</text>
-    <text x="539" y="202" fill="#070B14" data-cell="59,10" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="539.00" y="188.00" width="1.12" height="18.00" fill="#070B14" data-cell="59,10" data-bg="#4ADE9C"/>
     <text x="557" y="202" fill="#070B14" data-cell="61,10" data-bg="#4ADE9C" font-weight="bold">●</text>
     <text x="575" y="202" fill="#070B14" data-cell="63,10" data-bg="#4ADE9C" font-weight="bold">O</text>
     <text x="584" y="202" fill="#070B14" data-cell="64,10" data-bg="#4ADE9C" font-weight="bold">K</text>
-    <text x="188" y="220" fill="#070B14" data-cell="20,11" data-bg="#4ADE9C" font-weight="bold">▏</text>
-    <text x="467" y="220" fill="#070B14" data-cell="51,11" data-bg="#5BC0FF" font-weight="bold">▏</text>
-    <text x="539" y="220" fill="#070B14" data-cell="59,11" data-bg="#4ADE9C" font-weight="bold">▏</text>
+    <rect x="188.00" y="206.00" width="1.12" height="18.00" fill="#070B14" data-cell="20,11" data-bg="#4ADE9C"/>
+    <rect x="467.00" y="206.00" width="1.12" height="18.00" fill="#070B14" data-cell="51,11" data-bg="#5BC0FF"/>
+    <rect x="539.00" y="206.00" width="1.12" height="18.00" fill="#070B14" data-cell="59,11" data-bg="#4ADE9C"/>
     <text x="188" y="238" fill="#1C2740" data-cell="20,12" data-bg="#0D1424">┬</text>
     <text x="197" y="238" fill="#1C2740" data-cell="21,12" data-bg="#0D1424">─</text>
     <text x="206" y="238" fill="#1C2740" data-cell="22,12" data-bg="#0D1424">─</text>

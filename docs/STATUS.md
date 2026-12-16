@@ -55,10 +55,12 @@
 
 ## Verification log
 
-### M2 Gate (Interactive mouse-first TUI, 9 accuracy fixes, and real PTY tests)
+### M2 Gate (Interactive mouse-first TUI, 9 accuracy fixes, and fresh-clone PTY verification)
 
 ```text
 cargo fmt --check: exit 0
 cargo clippy --all-targets -- -D warnings: exit 0
-cargo test: all unit, golden, Grafana 11.4.0 accuracy (9/9), example, CLI, core session, and Linux PTY mouse/signal tests pass
+fresh clone (target/repro, separate CARGO_TARGET_DIR):
+  cargo test: 75/75 passed (0 failed)
+  pty_interaction (20 consecutive runs): 20/20 passed (0 failed)
 ```

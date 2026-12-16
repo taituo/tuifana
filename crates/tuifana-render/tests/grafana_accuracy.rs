@@ -517,3 +517,101 @@ fn bug9_timeline_does_not_guess_colors_without_mappings() {
         "explicit mappings must render green/yellow/red (ok={saw_ok}, warn={saw_warn}, crit={saw_crit})"
     );
 }
+
+/// Polish (1): Stacked bar slices must each get their true share of eighths, never
+/// merging a small slice into a neighbour or drawing 5xx too tall on search/inventory,
+/// and any slice too small to draw must be marked in the legend.
+#[test]
+fn polish1_stacked_barchart_small_slices_never_steal_neighbor_color_or_height() {
+    let Some((panel, recorded)) = load_atlas_panel(10) else {
+        panic!("panel 10 fixture missing");
+    };
+    let frames = recorded.frames_for_panel(10);
+    let theme = Theme::kaamos();
+    let out = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &frames,
+        theme: &theme,
+        size: Size::new(68, 14),
+        context: RenderContext::default(),
+    });
+    let plot = out.plot_area.unwrap_or_default();
+    let red = theme.adapt_rgb(theme.crit_rgb);
+
+    // Search is category index 2 of 5 (center third of plot), inventory is index 4 (rightmost fifth).
+    // On `search` (5xx = 8 out of ~1000) and `inventory` (5xx = 5 out of ~1000), 5xx must NEVER
+    // occupy more than 1 cell row (previously it swallowed 4xx + upper 2xx into a tall red block).
+    let search_x0 = plot.x + (plot.width * 2) / 5;
+    let search_x1 = plot.x + (plot.width * 3) / 5;
+    let inv_x0 = plot.x + (plot.width * 4) / 5;
+    let inv_x1 = plot.right();
+
+    let count_red_rows = |x0: u16, x1: u16| -> usize {
+        (plot.top()..plot.bottom())
+            .filter(|&cy| {
+                (x0..x1).any(|cx| {
+                    out.buffer
+                        .cell((cx, cy))
+                        .is_some_and(|c| c.fg == red || c.bg == red)
+                })
+            })
+            .count()
+    };
+
+    assert!(
+        count_red_rows(search_x0, search_x1) <= 1,
+        "5xx slice on search must not exceed 1 row"
+    );
+    assert!(
+        count_red_rows(inv_x0, inv_x1) <= 1,
+        "5xx slice on inventory must not exceed 1 row"
+    );
+
+    // When 5xx on inventory is too small to draw without stealing height, legend marks it.
+    let txt = buffer_to_plain_text(&out.buffer);
+    assert!(
+        txt.contains("(<1px)") || count_red_rows(inv_x0, inv_x1) == 1,
+        "tiny undrawn slice must be marked in the legend:\n{txt}"
+    );
+}
+
+/// Polish (4): SVG serializer draws block and braille characters as vector shapes
+/// (`<rect>` / `<circle>`) so fonts never leave hairline gaps across solid bars.
+#[test]
+fn polish4_svg_draws_blocks_and_braille_as_vector_shapes() {
+    let Some((panel, recorded)) = load_atlas_panel(10) else {
+        panic!("panel 10 fixture missing");
+    };
+    let theme = Theme::kaamos();
+    let out = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &recorded.frames_for_panel(10),
+        theme: &theme,
+        size: Size::new(68, 14),
+        context: RenderContext::default(),
+    });
+    let svg = out.to_svg(&theme);
+    assert!(
+        svg.contains("<rect ") && !svg.contains(">█</text>") && !svg.contains(">▄</text>"),
+        "block characters must be emitted as <rect> shapes, not <text>"
+    );
+
+    let Some((ts_panel, ts_rec)) = load_atlas_panel(1) else {
+        panic!("panel 1 fixture missing");
+    };
+    let ts_out = render_panel(&PanelRenderInput {
+        panel: &ts_panel,
+        frames: &ts_rec.frames_for_panel(1),
+        theme: &theme,
+        size: Size::new(80, 18),
+        context: RenderContext {
+            time_range: ts_rec.time_range,
+            ..RenderContext::default()
+        },
+    });
+    let ts_svg = ts_out.to_svg(&theme);
+    assert!(
+        ts_svg.contains("<circle "),
+        "braille characters must be emitted as <circle> dot shapes"
+    );
+}
