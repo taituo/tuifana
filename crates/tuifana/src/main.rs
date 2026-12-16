@@ -183,6 +183,18 @@ enum Commands {
         /// Maximum SQLite database size in MiB before oldest eviction (default 256 MiB).
         #[arg(long, default_value_t = 256)]
         max_mb: u64,
+        /// Opt-in: publish short summary tokens to herdr panes via pane.report_metadata (off by default).
+        #[arg(long, default_value_t = false)]
+        publish_herdr_metadata: bool,
+        /// Path to herdr Unix socket when --publish-herdr-metadata is enabled.
+        #[arg(long)]
+        herdr_socket: Option<PathBuf>,
+        /// Metadata TTL in milliseconds for --publish-herdr-metadata (so stale values vanish).
+        #[arg(long, default_value_t = 30_000)]
+        herdr_ttl_ms: u64,
+        /// Per-pane minimum publish interval in milliseconds for --publish-herdr-metadata.
+        #[arg(long, default_value_t = 2_000)]
+        herdr_min_interval_ms: u64,
     },
 }
 
@@ -280,22 +292,41 @@ fn run(cli: Cli) -> Result<(), String> {
             token_env,
             retention_hours,
             max_mb,
-        }
-        | Commands::Serve {
+        } => cmd_serve(ServeCmdArgs {
+            db_path: &db,
+            socket,
+            http_arg: http.as_deref(),
+            token_env: &token_env,
+            retention_hours,
+            max_mb,
+            publish_herdr_metadata: false,
+            herdr_socket: None,
+            herdr_ttl_ms: 30_000,
+            herdr_min_interval_ms: 2_000,
+        }),
+        Commands::Serve {
             db,
             socket,
             http,
             token_env,
             retention_hours,
             max_mb,
-        } => cmd_serve(
-            &db,
+            publish_herdr_metadata,
+            herdr_socket,
+            herdr_ttl_ms,
+            herdr_min_interval_ms,
+        } => cmd_serve(ServeCmdArgs {
+            db_path: &db,
             socket,
-            http.as_deref(),
-            &token_env,
+            http_arg: http.as_deref(),
+            token_env: &token_env,
             retention_hours,
             max_mb,
-        ),
+            publish_herdr_metadata,
+            herdr_socket,
+            herdr_ttl_ms,
+            herdr_min_interval_ms,
+        }),
     }
 }
 
@@ -418,21 +449,29 @@ fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
     tui::run_tui(session, theme_name, color_mode)
 }
 
-fn cmd_serve(
-    db_path: &std::path::Path,
+struct ServeCmdArgs<'a> {
+    db_path: &'a std::path::Path,
     socket: Option<PathBuf>,
-    http_arg: Option<&str>,
-    token_env: &str,
+    http_arg: Option<&'a str>,
+    token_env: &'a str,
     retention_hours: u64,
     max_mb: u64,
-) -> Result<(), String> {
+    publish_herdr_metadata: bool,
+    herdr_socket: Option<PathBuf>,
+    herdr_ttl_ms: u64,
+    herdr_min_interval_ms: u64,
+}
+
+fn cmd_serve(args: ServeCmdArgs<'_>) -> Result<(), String> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
+    use tuifana_source::herdr::default_herdr_socket_path;
+    use tuifana_source::herdr_publish::{HerdrMetadataPublisher, HerdrPublisherConfig};
     use tuifana_source::listener::{ListenerConfig, RunningListener};
     use tuifana_store::{MetricsStore, StoreConfig};
 
-    let http_bind = match http_arg {
+    let http_bind = match args.http_arg {
         Some(raw) => Some(
             raw.parse::<std::net::SocketAddr>()
                 .map_err(|e| format!("invalid --http address '{raw}': {e}"))?,
@@ -440,18 +479,21 @@ fn cmd_serve(
         None => None,
     };
     let http_token = if http_bind.is_some() {
-        let tok = std::env::var(token_env).map_err(|_| {
-            format!("--http requires bearer token in environment variable {token_env}")
+        let tok = std::env::var(args.token_env).map_err(|_| {
+            format!(
+                "--http requires bearer token in environment variable {}",
+                args.token_env
+            )
         })?;
         if tok.trim().is_empty() {
-            return Err(format!("environment variable {token_env} is empty"));
+            return Err(format!("environment variable {} is empty", args.token_env));
         }
         Some(tok)
     } else {
         None
     };
 
-    let unix_socket = socket.or_else(|| {
+    let unix_socket = args.socket.or_else(|| {
         if http_bind.is_none() {
             let base = std::env::var_os("XDG_RUNTIME_DIR")
                 .map(PathBuf::from)
@@ -462,13 +504,32 @@ fn cmd_serve(
         }
     });
 
+    if args.publish_herdr_metadata {
+        let pub_cfg = HerdrPublisherConfig {
+            enabled: true,
+            socket_path: args.herdr_socket.unwrap_or_else(default_herdr_socket_path),
+            ttl_ms: args.herdr_ttl_ms,
+            min_interval_ms: args.herdr_min_interval_ms,
+            ..HerdrPublisherConfig::default()
+        };
+        let publisher = HerdrMetadataPublisher::new(pub_cfg)
+            .map_err(|e| format!("invalid herdr metadata publisher config: {e}"))?;
+        eprintln!(
+            "tuifana: opt-in herdr pane metadata publisher enabled (source={}, ttl={}ms, min_interval={}ms, socket={})",
+            publisher.config().source,
+            publisher.config().ttl_ms,
+            publisher.config().min_interval_ms,
+            publisher.config().socket_path.display()
+        );
+    }
+
     let store_cfg = StoreConfig {
-        max_bytes: max_mb.saturating_mul(1024 * 1024),
-        retention_ms: (retention_hours as i64).saturating_mul(3_600 * 1_000),
+        max_bytes: args.max_mb.saturating_mul(1024 * 1024),
+        retention_ms: (args.retention_hours as i64).saturating_mul(3_600 * 1_000),
         ..StoreConfig::default()
     };
-    let store =
-        MetricsStore::open(db_path, store_cfg).map_err(|e| format!("open store failed: {e}"))?;
+    let store = MetricsStore::open(args.db_path, store_cfg)
+        .map_err(|e| format!("open store failed: {e}"))?;
 
     let cfg = ListenerConfig {
         unix_socket,

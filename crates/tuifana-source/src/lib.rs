@@ -4,6 +4,7 @@
 
 pub mod demo;
 pub mod herdr;
+pub mod herdr_publish;
 pub mod listener;
 pub mod story;
 

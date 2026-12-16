@@ -1,0 +1,318 @@
+//! M2.4 Milestone Gate Tests:
+//! 1. Sustained disk-backed SQLite WAL ingestion load test (measures exact samples/sec on this host).
+//! 2. `SIGKILL` crash & restart durability gate (`tuifana listen` loses at most the last 1,000 ms
+//!    of streamed samples on `kill -9`, recovers cleanly on restart, and preserves prior + new data).
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic
+)]
+
+use std::collections::BTreeMap;
+use std::io::Write;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tuifana_model::TimeRange;
+use tuifana_store::{IngestSample, MetricsStore, SeriesKey, StoreConfig};
+
+fn unique_tmp_dir(label: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!(
+        "tuifana-m24-{label}-{}-{nanos}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).expect("create temp test dir");
+    dir
+}
+
+/// Gate: sustained ingestion throughput into disk-backed SQLite WAL `MetricsStore`.
+/// Prints exact measured rates (raw pre-resolved batch & full `IngestSample` batch)
+/// so they can be recorded truthfully in `docs/STATUS.md`.
+#[test]
+fn m24_gate_load_test_disk_wal_ingest_throughput() {
+    let dir = unique_tmp_dir("load");
+    let db_path = dir.join("load.db");
+
+    // 1. Raw pre-resolved batch ingestion (200,000 samples across 50 series, 10k per tx).
+    let mut store = MetricsStore::open(&db_path, StoreConfig::default()).expect("open WAL store");
+    let series_count = 50usize;
+    let mut sids = Vec::with_capacity(series_count);
+    for i in 0..series_count {
+        let mut labels = BTreeMap::new();
+        labels.insert("service".to_owned(), format!("svc-{i}"));
+        let key = SeriesKey::new("listener", "req_latency_ms", labels);
+        let sid = store
+            .resolve_series_id(&key)
+            .expect("resolve series")
+            .expect("within limit");
+        sids.push(sid);
+    }
+
+    let raw_total = 200_000usize;
+    let batch_size = 10_000usize;
+    let base_ts = 1_734_346_800_000i64;
+    let mut batches: Vec<Vec<(i64, i64, f64)>> = Vec::with_capacity(raw_total / batch_size);
+    let mut seq = 0usize;
+    while seq < raw_total {
+        let mut batch = Vec::with_capacity(batch_size);
+        for _ in 0..batch_size {
+            let sid = sids[seq % series_count];
+            let ts = base_ts + (seq / series_count) as i64 * 1_000;
+            let val = 10.0 + (seq % 100) as f64 * 0.5;
+            batch.push((sid, ts, val));
+            seq += 1;
+        }
+        batches.push(batch);
+    }
+
+    let t0 = Instant::now();
+    let mut written = 0usize;
+    for batch in &batches {
+        written += store
+            .ingest_raw_numeric_batch(batch)
+            .expect("ingest raw batch");
+    }
+    let raw_elapsed = t0.elapsed();
+    let raw_rate = written as f64 / raw_elapsed.as_secs_f64();
+    assert_eq!(written, raw_total);
+    assert_eq!(
+        store.total_numeric_samples().expect("count raw"),
+        raw_total,
+        "all 200,000 raw samples must persist"
+    );
+
+    // 2. Full `IngestSample` batch ingestion (100,000 samples across 50 series, 10k per tx).
+    let db_path2 = dir.join("load_full.db");
+    let mut store2 =
+        MetricsStore::open(&db_path2, StoreConfig::default()).expect("open WAL store 2");
+    let full_total = 100_000usize;
+    let mut full_batches: Vec<Vec<IngestSample>> = Vec::with_capacity(full_total / batch_size);
+    let mut fseq = 0usize;
+    while fseq < full_total {
+        let mut batch = Vec::with_capacity(batch_size);
+        for _ in 0..batch_size {
+            let sidx = fseq % series_count;
+            let mut labels = BTreeMap::new();
+            labels.insert("service".to_owned(), format!("svc-{sidx}"));
+            let ts = base_ts + (fseq / series_count) as i64 * 1_000;
+            batch.push(IngestSample::number(
+                "listener",
+                "http_req_rate",
+                labels,
+                ts,
+                100.0 + sidx as f64,
+            ));
+            fseq += 1;
+        }
+        full_batches.push(batch);
+    }
+
+    let t1 = Instant::now();
+    let mut full_written = 0usize;
+    for batch in &full_batches {
+        let stats = store2.ingest_batch(batch).expect("ingest full batch");
+        full_written += stats.written_numeric;
+    }
+    let full_elapsed = t1.elapsed();
+    let full_rate = full_written as f64 / full_elapsed.as_secs_f64();
+    assert_eq!(full_written, full_total);
+    assert_eq!(
+        store2.total_numeric_samples().expect("count full"),
+        full_total
+    );
+
+    eprintln!(
+        "M2.4 LOAD MEASURED ({}): raw_batch={raw_total} in {:.1}ms ({:.0} samples/sec), full_batch={full_total} in {:.1}ms ({:.0} samples/sec)",
+        if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        },
+        raw_elapsed.as_secs_f64() * 1_000.0,
+        raw_rate,
+        full_elapsed.as_secs_f64() * 1_000.0,
+        full_rate,
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Gate: `SIGKILL` (`kill -9`) during live streaming into `tuifana listen` loses at most
+/// the last 1,000 ms of samples, and restarting against the same SQLite WAL database
+/// succeeds cleanly with both pre-crash and post-restart samples intact.
+#[cfg(unix)]
+#[test]
+fn m24_gate_sigkill_and_restart_loses_at_most_one_second() {
+    let dir = unique_tmp_dir("sigkill");
+    let db_path = dir.join("crash.db");
+    let sock_path = dir.join("ingest.sock");
+    let bin = env!("CARGO_BIN_EXE_tuifana");
+
+    let mut child = Command::new(bin)
+        .args([
+            "listen",
+            "--db",
+            db_path.to_str().expect("utf8 db"),
+            "--socket",
+            sock_path.to_str().expect("utf8 sock"),
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn tuifana listen");
+
+    // Wait for Unix socket to accept connections (up to 5 s).
+    let connect_deadline = Instant::now() + Duration::from_secs(5);
+    let mut stream = loop {
+        if let Ok(s) = UnixStream::connect(&sock_path) {
+            break s;
+        }
+        assert!(
+            Instant::now() < connect_deadline,
+            "timed out waiting for tuifana listen socket at {}",
+            sock_path.display()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    };
+
+    // Stream 1 sample every 10 ms for ~1.4 seconds, stamping real monotonic ms timestamps.
+    let base_ts = 1_734_400_000_000i64;
+    let stream_start = Instant::now();
+    let mut last_sent_ts = base_ts;
+    let mut sent_count = 0usize;
+    while stream_start.elapsed() < Duration::from_millis(1_400) {
+        let elapsed_ms = stream_start.elapsed().as_millis() as i64;
+        let ts = base_ts + elapsed_ms;
+        // Guarantee strictly monotonic timestamps per sample so primary key never collides.
+        let ts = if sent_count > 0 && ts <= last_sent_ts {
+            last_sent_ts + 1
+        } else {
+            ts
+        };
+        let line = format!(
+            "{{\"metric\":\"crash_probe\",\"source\":\"sigkill_test\",\"labels\":{{\"phase\":\"pre\"}},\"ts_ms\":{ts},\"value\":{sent_count}}}\n"
+        );
+        stream.write_all(line.as_bytes()).expect("write jsonl");
+        stream.flush().expect("flush jsonl");
+        last_sent_ts = ts;
+        sent_count += 1;
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    // Abruptly SIGKILL (`kill -9`) the listener mid-stream (no graceful shutdown!).
+    child.kill().expect("SIGKILL tuifana listen");
+    let _ = child.wait();
+    drop(stream);
+
+    // Reopen SQLite WAL database offline and check maximum persisted timestamp.
+    let store_after_crash =
+        MetricsStore::open(&db_path, StoreConfig::default()).expect("reopen WAL db after SIGKILL");
+    let frames = store_after_crash
+        .query_numeric_frames(
+            "crash_probe",
+            Some("sigkill_test"),
+            &[("phase".to_owned(), "pre".to_owned())],
+            TimeRange::new(base_ts - 1_000, last_sent_ts + 10_000),
+        )
+        .expect("query pre-crash frames");
+    assert_eq!(frames.len(), 1, "expected 1 pre-crash series");
+    let persisted_count = frames[0].row_count();
+    let max_persisted_ts = frames[0]
+        .first_time_field()
+        .and_then(|f| match &f.values {
+            tuifana_frame::FieldValues::Time(ts) => ts.iter().flatten().copied().max(),
+            _ => None,
+        })
+        .expect("must have persisted samples before SIGKILL");
+
+    let lost_ms = last_sent_ts - max_persisted_ts;
+    eprintln!(
+        "M2.4 SIGKILL MEASURED: sent={sent_count}, persisted={persisted_count}, last_sent_ts={last_sent_ts}, max_persisted_ts={max_persisted_ts}, lost_window={lost_ms}ms"
+    );
+    assert!(persisted_count > 0, "must persist samples prior to SIGKILL");
+    assert!(
+        lost_ms <= 1_000,
+        "SIGKILL lost {lost_ms} ms (> 1,000 ms gate limit!)"
+    );
+    drop(store_after_crash);
+
+    // Restart a fresh `tuifana listen` against the SAME database and ingest post-restart samples.
+    let mut restarted = Command::new(bin)
+        .args([
+            "listen",
+            "--db",
+            db_path.to_str().expect("utf8 db"),
+            "--socket",
+            sock_path.to_str().expect("utf8 sock"),
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("restart tuifana listen");
+
+    let connect_deadline2 = Instant::now() + Duration::from_secs(5);
+    let mut stream2 = loop {
+        if let Ok(s) = UnixStream::connect(&sock_path) {
+            break s;
+        }
+        assert!(
+            Instant::now() < connect_deadline2,
+            "timed out waiting for restarted tuifana listen socket"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    };
+
+    let post_base = last_sent_ts + 5_000;
+    for i in 0..10i64 {
+        let line = format!(
+            "{{\"metric\":\"crash_probe\",\"source\":\"sigkill_test\",\"labels\":{{\"phase\":\"post\"}},\"ts_ms\":{},\"value\":{i}}}\n",
+            post_base + i * 10
+        );
+        stream2.write_all(line.as_bytes()).expect("write post");
+    }
+    stream2.flush().expect("flush post");
+    drop(stream2);
+
+    // Give the 250 ms flush ticker time to commit the post-restart batch, then stop cleanly.
+    std::thread::sleep(Duration::from_millis(450));
+    restarted.kill().expect("stop restarted listener");
+    let _ = restarted.wait();
+
+    let store_final =
+        MetricsStore::open(&db_path, StoreConfig::default()).expect("reopen WAL db after restart");
+    let pre_frames = store_final
+        .query_numeric_frames(
+            "crash_probe",
+            Some("sigkill_test"),
+            &[("phase".to_owned(), "pre".to_owned())],
+            TimeRange::new(base_ts - 1_000, post_base + 10_000),
+        )
+        .expect("query pre after restart");
+    let post_frames = store_final
+        .query_numeric_frames(
+            "crash_probe",
+            Some("sigkill_test"),
+            &[("phase".to_owned(), "post".to_owned())],
+            TimeRange::new(base_ts - 1_000, post_base + 10_000),
+        )
+        .expect("query post after restart");
+    assert_eq!(pre_frames[0].row_count(), persisted_count);
+    assert_eq!(post_frames.len(), 1);
+    assert_eq!(
+        post_frames[0].row_count(),
+        10,
+        "all 10 post-restart samples must be persisted cleanly"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
