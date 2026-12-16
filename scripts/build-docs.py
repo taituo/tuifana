@@ -254,7 +254,7 @@ async function draw(){{
   g.fillStyle=bg0;g.fillRect(0,0,W*n,H*rows.length);
   let txt='';
   rows.forEach((r,y)=>{{let x=0;for(const[str,f,b,fl]of r){{let F=d.colors[f]||fg0,B=d.colors[b]||bg0;if(fl&2)[F,B]=[B,F];const L=[...str];
-    g.fillStyle=B;g.fillRect(x*W,y*H,L.length*W,H);g.fillStyle=F;for(const ch of L){{glyph(ch,x*W,y*H,W,H,fl&1);x++}}txt+=str}}txt=txt.trimEnd()+'\n'}});
+    g.fillStyle=B;g.fillRect(x*W,y*H,L.length*W,H);g.fillStyle=F;for(const ch of L){{glyph(ch,x*W,y*H,W,H,fl&1);x++}}txt+=str}}txt=txt.trimEnd()+'\\n'}});
   $('txt').textContent=txt;$('wo').textContent=n+' columns';
 }}
 function fit(){{if(!touched)w.value=Math.max(48,Math.min(160,Math.round((stage.clientWidth-40)/9.2/8)*8));draw()}}
@@ -506,7 +506,8 @@ def build_compare() -> None:
 
     body = f"""<div class="intro">
 <h1>Side-by-Side Comparison</h1>
-<p>Honest comparison against real Grafana OSS using identical recorded <code>/api/ds/query</code> responses and a fixed time range. TUIFANA SVGs are unretouched terminal cell buffers; Grafana panels are captured solo without logos or menus. Only pairs with both images present are shown below.</p>
+<p>Honest comparison against real Grafana OSS using identical recorded <code>/api/ds/query</code> responses and a fixed time range. TUIFANA SVGs are unretouched terminal cell buffers; Grafana panels are captured solo without logos or menus. Captured with Grafana 11.4.0 on made-up demo data.</p>
+<p>Some pairs are left out for now. Tiny slices in stacked bars get the wrong colour in TUIFANA, which is a bug being fixed. The table and the map are not yet set up fairly on the Grafana side.</p>
 </div>
 <section class="sec">
 <pre class="codeblock"><code># 1. Regenerate all TUIFANA comparison SVGs locally (no containers):

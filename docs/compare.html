@@ -14,7 +14,8 @@
 <main>
 <div class="intro">
 <h1>Side-by-Side Comparison</h1>
-<p>Honest comparison against real Grafana OSS using identical recorded <code>/api/ds/query</code> responses and a fixed time range. TUIFANA SVGs are unretouched terminal cell buffers; Grafana panels are captured solo without logos or menus. Only pairs with both images present are shown below.</p>
+<p>Honest comparison against real Grafana OSS using identical recorded <code>/api/ds/query</code> responses and a fixed time range. TUIFANA SVGs are unretouched terminal cell buffers; Grafana panels are captured solo without logos or menus. Captured with Grafana 11.4.0 on made-up demo data.</p>
+<p>Some pairs are left out for now. Tiny slices in stacked bars get the wrong colour in TUIFANA, which is a bug being fixed. The table and the map are not yet set up fairly on the Grafana side.</p>
 </div>
 <section class="sec">
 <pre class="codeblock"><code># 1. Regenerate all TUIFANA comparison SVGs locally (no containers):
@@ -22,7 +23,63 @@
 
 # 2. Capture matching solo Grafana PNGs via throwaway 127.0.0.1 container (podman or docker):
 ./compare/capture-grafana.sh [--browser /path/to/chromium]</code></pre>
-<p class="card-meta" style="margin-top:1.5rem">No Grafana solo PNG pairs are committed to <code>docs/assets/compare/grafana/</code> in this build yet. Run <code>./compare/capture-grafana.sh</code> locally (plain <code>podman</code> or <code>docker</code> on <code>127.0.0.1</code>) and copy the captured PNGs into <code>docs/assets/compare/grafana/&lt;suite&gt;/</code>, then re-run <code>python3 scripts/build-docs.py</code>. Standalone TUIFANA SVGs for every panel are available on the <a href="gallery.html">Gallery</a> page.</p>
+<div style="display:grid;gap:1.5rem;margin-top:1.75rem">
+<article class="card">
+<div class="card-head"><h3>Regional Traffic Distribution (Donut)</h3><span class="badge ok">panel-atlas · piechart</span></div>
+<div class="cmp-row">
+  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/panel-atlas-panel-9-piechart.svg" alt="TUIFANA SVG render of Regional Traffic Distribution (Donut)" loading="lazy"></div>
+  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><img src="assets/compare/grafana/panel-atlas-panel-9-piechart.png" alt="Grafana solo render of Regional Traffic Distribution (Donut)" loading="lazy"></div>
+</div>
+</article><article class="card">
+<div class="card-head"><h3>Checkout Payload Histogram</h3><span class="badge ok">panel-atlas · histogram</span></div>
+<div class="cmp-row">
+  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/panel-atlas-panel-13-histogram.svg" alt="TUIFANA SVG render of Checkout Payload Histogram" loading="lazy"></div>
+  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><img src="assets/compare/grafana/panel-atlas-panel-13-histogram.png" alt="Grafana solo render of Checkout Payload Histogram" loading="lazy"></div>
+</div>
+</article><article class="card">
+<div class="card-head"><h3>Peak Saturation</h3><span class="badge ok">incident-room · gauge</span></div>
+<div class="cmp-row">
+  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-room-panel-2-gauge.svg" alt="TUIFANA SVG render of Peak Saturation" loading="lazy"></div>
+  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><img src="assets/compare/grafana/incident-room-panel-2-gauge.png" alt="Grafana solo render of Peak Saturation" loading="lazy"></div>
+</div>
+</article><article class="card">
+<div class="card-head"><h3>Core Path Latency p99 (Deploy &amp; Rollback)</h3><span class="badge ok">incident-room · timeseries</span></div>
+<div class="cmp-row">
+  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-room-panel-4-timeseries.svg" alt="TUIFANA SVG render of Core Path Latency p99 (Deploy &amp; Rollback)" loading="lazy"></div>
+  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><img src="assets/compare/grafana/incident-room-panel-4-timeseries.png" alt="Grafana solo render of Core Path Latency p99 (Deploy &amp; Rollback)" loading="lazy"></div>
+</div>
+</article><article class="card">
+<div class="card-head"><h3>Checkout 5xx Rate vs Orders/min</h3><span class="badge ok">incident-room · timeseries</span></div>
+<div class="cmp-row">
+  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-room-panel-5-timeseries.svg" alt="TUIFANA SVG render of Checkout 5xx Rate vs Orders/min" loading="lazy"></div>
+  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><img src="assets/compare/grafana/incident-room-panel-5-timeseries.png" alt="Grafana solo render of Checkout 5xx Rate vs Orders/min" loading="lazy"></div>
+</div>
+</article><article class="card">
+<div class="card-head"><h3>Service Health Transitions</h3><span class="badge ok">incident-room · state-timeline</span></div>
+<div class="cmp-row">
+  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-room-panel-6-state-timeline.svg" alt="TUIFANA SVG render of Service Health Transitions" loading="lazy"></div>
+  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><img src="assets/compare/grafana/incident-room-panel-6-state-timeline.png" alt="Grafana solo render of Service Health Transitions" loading="lazy"></div>
+</div>
+</article><article class="card">
+<div class="card-head"><h3>Regional Probe History</h3><span class="badge ok">incident-room · status-history</span></div>
+<div class="cmp-row">
+  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-room-panel-7-status-history.svg" alt="TUIFANA SVG render of Regional Probe History" loading="lazy"></div>
+  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><img src="assets/compare/grafana/incident-room-panel-7-status-history.png" alt="Grafana solo render of Regional Probe History" loading="lazy"></div>
+</div>
+</article><article class="card">
+<div class="card-head"><h3>Pool &amp; Queue Saturation</h3><span class="badge ok">incident-room · bargauge</span></div>
+<div class="cmp-row">
+  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-room-panel-9-bargauge.svg" alt="TUIFANA SVG render of Pool &amp; Queue Saturation" loading="lazy"></div>
+  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><img src="assets/compare/grafana/incident-room-panel-9-bargauge.png" alt="Grafana solo render of Pool &amp; Queue Saturation" loading="lazy"></div>
+</div>
+</article><article class="card">
+<div class="card-head"><h3>Checkout Latency Distribution</h3><span class="badge ok">incident-room · heatmap</span></div>
+<div class="cmp-row">
+  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-room-panel-10-heatmap.svg" alt="TUIFANA SVG render of Checkout Latency Distribution" loading="lazy"></div>
+  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><img src="assets/compare/grafana/incident-room-panel-10-heatmap.png" alt="Grafana solo render of Checkout Latency Distribution" loading="lazy"></div>
+</div>
+</article>
+</div>
 </section>
 </main>
 <footer>
