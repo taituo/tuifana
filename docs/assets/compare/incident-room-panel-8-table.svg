@@ -1,50 +1,49 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="718" height="286" viewBox="0 0 718 286" data-cols="78" data-rows="15">
+<svg xmlns="http://www.w3.org/2000/svg" width="736" height="268" viewBox="0 0 736 268" data-cols="80" data-rows="14">
   <style>text{font-family:'JetBrains Mono','Fira Code','DejaVu Sans Mono','Liberation Mono',monospace;font-size:14px;white-space:pre;}</style>
-  <rect x="0" y="0" width="718" height="286" fill="#070B14"/>
+  <rect x="0" y="0" width="736" height="268" fill="#070B14"/>
   <g id="bg">
-    <rect x="8" y="8" width="702" height="18" fill="#0D1424"/>
-    <rect x="8" y="26" width="702" height="18" fill="#0D1424"/>
-    <rect x="8" y="44" width="702" height="18" fill="#0D1424"/>
+    <rect x="8" y="8" width="720" height="18" fill="#0D1424"/>
+    <rect x="8" y="26" width="720" height="18" fill="#0D1424"/>
+    <rect x="8" y="44" width="720" height="18" fill="#0D1424"/>
     <rect x="8" y="62" width="288" height="18" fill="#0D1424"/>
     <rect x="296" y="62" width="90" height="18" fill="#1C2740"/>
     <rect x="386" y="62" width="54" height="18" fill="#0D1424"/>
     <rect x="440" y="62" width="72" height="18" fill="#FF5470"/>
-    <rect x="512" y="62" width="198" height="18" fill="#0D1424"/>
+    <rect x="512" y="62" width="216" height="18" fill="#0D1424"/>
     <rect x="8" y="80" width="288" height="18" fill="#0D1424"/>
     <rect x="296" y="80" width="90" height="18" fill="#1C2740"/>
     <rect x="386" y="80" width="54" height="18" fill="#0D1424"/>
     <rect x="440" y="80" width="72" height="18" fill="#FF5470"/>
-    <rect x="512" y="80" width="198" height="18" fill="#0D1424"/>
+    <rect x="512" y="80" width="216" height="18" fill="#0D1424"/>
     <rect x="8" y="98" width="288" height="18" fill="#0D1424"/>
     <rect x="296" y="98" width="90" height="18" fill="#1C2740"/>
     <rect x="386" y="98" width="54" height="18" fill="#0D1424"/>
     <rect x="440" y="98" width="72" height="18" fill="#FFC857"/>
-    <rect x="512" y="98" width="198" height="18" fill="#0D1424"/>
+    <rect x="512" y="98" width="216" height="18" fill="#0D1424"/>
     <rect x="8" y="116" width="288" height="18" fill="#0D1424"/>
     <rect x="296" y="116" width="90" height="18" fill="#1C2740"/>
     <rect x="386" y="116" width="54" height="18" fill="#0D1424"/>
     <rect x="440" y="116" width="72" height="18" fill="#4ADE9C"/>
-    <rect x="512" y="116" width="198" height="18" fill="#0D1424"/>
+    <rect x="512" y="116" width="216" height="18" fill="#0D1424"/>
     <rect x="8" y="134" width="288" height="18" fill="#0D1424"/>
     <rect x="296" y="134" width="90" height="18" fill="#1C2740"/>
     <rect x="386" y="134" width="54" height="18" fill="#0D1424"/>
     <rect x="440" y="134" width="72" height="18" fill="#4ADE9C"/>
-    <rect x="512" y="134" width="198" height="18" fill="#0D1424"/>
+    <rect x="512" y="134" width="216" height="18" fill="#0D1424"/>
     <rect x="8" y="152" width="288" height="18" fill="#0D1424"/>
     <rect x="296" y="152" width="90" height="18" fill="#1C2740"/>
     <rect x="386" y="152" width="54" height="18" fill="#0D1424"/>
     <rect x="440" y="152" width="72" height="18" fill="#4ADE9C"/>
-    <rect x="512" y="152" width="198" height="18" fill="#0D1424"/>
+    <rect x="512" y="152" width="216" height="18" fill="#0D1424"/>
     <rect x="8" y="170" width="288" height="18" fill="#0D1424"/>
     <rect x="296" y="170" width="90" height="18" fill="#1C2740"/>
     <rect x="386" y="170" width="54" height="18" fill="#0D1424"/>
     <rect x="440" y="170" width="72" height="18" fill="#4ADE9C"/>
-    <rect x="512" y="170" width="198" height="18" fill="#0D1424"/>
-    <rect x="8" y="188" width="702" height="18" fill="#0D1424"/>
-    <rect x="8" y="206" width="702" height="18" fill="#0D1424"/>
-    <rect x="8" y="224" width="702" height="18" fill="#0D1424"/>
-    <rect x="8" y="242" width="702" height="18" fill="#0D1424"/>
-    <rect x="8" y="260" width="702" height="18" fill="#0D1424"/>
+    <rect x="512" y="170" width="216" height="18" fill="#0D1424"/>
+    <rect x="8" y="188" width="720" height="18" fill="#0D1424"/>
+    <rect x="8" y="206" width="720" height="18" fill="#0D1424"/>
+    <rect x="8" y="224" width="720" height="18" fill="#0D1424"/>
+    <rect x="8" y="242" width="720" height="18" fill="#0D1424"/>
   </g>
   <g id="cells">
     <text x="26" y="22" fill="#DCE6F5" data-cell="2,0" data-bg="#0D1424" font-weight="bold">S</text>
@@ -78,14 +77,14 @@
     <text x="323" y="22" fill="#DCE6F5" data-cell="35,0" data-bg="#0D1424" font-weight="bold">9</text>
     <text x="332" y="22" fill="#DCE6F5" data-cell="36,0" data-bg="#0D1424" font-weight="bold">9</text>
     <text x="341" y="22" fill="#DCE6F5" data-cell="37,0" data-bg="#0D1424" font-weight="bold">)</text>
-    <text x="602" y="22" fill="#6B7A99" data-cell="66,0" data-bg="#0D1424">○</text>
-    <text x="620" y="22" fill="#6B7A99" data-cell="68,0" data-bg="#0D1424">d</text>
-    <text x="629" y="22" fill="#6B7A99" data-cell="69,0" data-bg="#0D1424">e</text>
-    <text x="638" y="22" fill="#6B7A99" data-cell="70,0" data-bg="#0D1424">m</text>
-    <text x="647" y="22" fill="#6B7A99" data-cell="71,0" data-bg="#0D1424">o</text>
-    <text x="674" y="22" fill="#6B7A99" data-cell="74,0" data-bg="#0D1424">n</text>
-    <text x="683" y="22" fill="#6B7A99" data-cell="75,0" data-bg="#0D1424">o</text>
-    <text x="692" y="22" fill="#6B7A99" data-cell="76,0" data-bg="#0D1424">w</text>
+    <text x="620" y="22" fill="#6B7A99" data-cell="68,0" data-bg="#0D1424">○</text>
+    <text x="638" y="22" fill="#6B7A99" data-cell="70,0" data-bg="#0D1424">d</text>
+    <text x="647" y="22" fill="#6B7A99" data-cell="71,0" data-bg="#0D1424">e</text>
+    <text x="656" y="22" fill="#6B7A99" data-cell="72,0" data-bg="#0D1424">m</text>
+    <text x="665" y="22" fill="#6B7A99" data-cell="73,0" data-bg="#0D1424">o</text>
+    <text x="692" y="22" fill="#6B7A99" data-cell="76,0" data-bg="#0D1424">n</text>
+    <text x="701" y="22" fill="#6B7A99" data-cell="77,0" data-bg="#0D1424">o</text>
+    <text x="710" y="22" fill="#6B7A99" data-cell="78,0" data-bg="#0D1424">w</text>
     <text x="26" y="40" fill="#6B7A99" data-cell="2,1" data-bg="#0D1424" font-weight="bold">S</text>
     <text x="35" y="40" fill="#6B7A99" data-cell="3,1" data-bg="#0D1424" font-weight="bold">e</text>
     <text x="44" y="40" fill="#6B7A99" data-cell="4,1" data-bg="#0D1424" font-weight="bold">r</text>
@@ -187,6 +186,8 @@
     <text x="674" y="58" fill="#1C2740" data-cell="74,2" data-bg="#0D1424">─</text>
     <text x="683" y="58" fill="#1C2740" data-cell="75,2" data-bg="#0D1424">─</text>
     <text x="692" y="58" fill="#1C2740" data-cell="76,2" data-bg="#0D1424">─</text>
+    <text x="701" y="58" fill="#1C2740" data-cell="77,2" data-bg="#0D1424">─</text>
+    <text x="710" y="58" fill="#1C2740" data-cell="78,2" data-bg="#0D1424">─</text>
     <text x="26" y="76" fill="#DCE6F5" data-cell="2,3" data-bg="#0D1424">c</text>
     <text x="35" y="76" fill="#DCE6F5" data-cell="3,3" data-bg="#0D1424">h</text>
     <text x="44" y="76" fill="#DCE6F5" data-cell="4,3" data-bg="#0D1424">e</text>
@@ -586,6 +587,8 @@
     <text x="674" y="202" fill="#1C2740" data-cell="74,10" data-bg="#0D1424">─</text>
     <text x="683" y="202" fill="#1C2740" data-cell="75,10" data-bg="#0D1424">─</text>
     <text x="692" y="202" fill="#1C2740" data-cell="76,10" data-bg="#0D1424">─</text>
+    <text x="701" y="202" fill="#1C2740" data-cell="77,10" data-bg="#0D1424">─</text>
+    <text x="710" y="202" fill="#1C2740" data-cell="78,10" data-bg="#0D1424">─</text>
     <text x="26" y="220" fill="#6B7A99" data-cell="2,11" data-bg="#0D1424">m</text>
     <text x="35" y="220" fill="#6B7A99" data-cell="3,11" data-bg="#0D1424">e</text>
     <text x="44" y="220" fill="#6B7A99" data-cell="4,11" data-bg="#0D1424">a</text>

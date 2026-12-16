@@ -213,7 +213,7 @@ cargo run -- render --dashboard examples/panel-atlas.json \\
 <section><h2>Where it stands</h2>
 <div class="state">
 <div><h3>Works today</h3><ul><li>All 14 M1 core panel types (time series, row, stat, gauge, bar gauge, state timeline, status history, table, pie &amp; donut, bar chart, text, heatmap, histogram, geomap)</li><li>Opening local dashboard JSON files and rendering recorded query responses via <code>--frames</code></li><li>Exact unretouched cell-buffer SVG export (<code>--format svg</code>)</li><li>Kaamos, Paper, and No-colour themes with <code>NO_COLOR</code> support</li></ul></div>
-<div class="next"><h3>Next, in this order</h3><ul><li>M2: Mouse-first interactive TUI, keyboard bindings, and PTY byte tests</li><li>M2.5: <code>0600</code> Unix socket, <code>tuifana mcp</code>, cherry-picked views, and <code>tuifana pop</code></li><li>Attention engine, universal hooks (Claude Code, Codex, Antigravity CLI, Kiro V3, OpenCode), before-and-after check, and <code>tuifana-classify</code></li><li>M3: Live Prometheus / VictoriaMetrics first, then Grafana HTTP &amp; Live + SQLite WAL</li><li>M4: Combined lenses across dashboards and a Prometheus-compatible query endpoint</li></ul></div>
+<div class="next"><h3>Next, in this order</h3><ul><li>M2: Mouse-first interactive TUI, keyboard bindings, and PTY byte tests</li><li>M2.4: herdr live data source &amp; plugin, opt-in pane metadata publisher, <code>tuifana listen</code>, and unified backend</li><li>M2.45: Standalone Work table (<code>tuifana work</code>), safe read-only git facts, notes board, custom classes, auto pages, and multi-machine SSH forwarding</li><li>M2.46: Opt-in Session insight (thread map, agent-session health flags, clean handover summary)</li><li>M2.5 &amp; Attention: <code>0600</code> Unix socket, <code>tuifana mcp</code>, <code>tuifana pop</code>, universal hooks, before-and-after check, and <code>tuifana-classify</code></li><li>M3: Live Prometheus / VictoriaMetrics first, Grafana HTTP &amp; Live + SQLite WAL, and a Prometheus-compatible query API</li><li>M4: Combined lenses across dashboards</li></ul></div>
 </div></section>
 
 <section><h2>Explore</h2>
@@ -370,14 +370,14 @@ def build_keys() -> None:
 
 def build_agent() -> None:
     body = """<div class="intro">
-<h1>Agent API, Hooks &amp; Classifier</h1>
-<p>Humans and coding agents share one small ID space (<code>d1</code>, <code>d1:p4</code>, <code>l2</code>) and one command surface over a <code>0600</code> Unix socket and stdio MCP server. Scheduled for M2.5 and the Attention milestone.</p>
+<h1>Agent API, Hooks &amp; Classifier <span class="badge next">Planned</span></h1>
+<p><strong>Everything on this page is planned and not implemented yet.</strong> Humans and coding agents will share one small ID space (<code>d1</code>, <code>d1:p4</code>, <code>l2</code>) and one command surface over a <code>0600</code> Unix socket and stdio MCP server after M2, M2.4 (herdr &amp; backend), M2.45 (Work), and M2.46 (Session insight).</p>
 </div>
 
 <section class="sec sec-grid">
-<div><h2>MCP &amp; Socket surface <span class="badge next">M2.5</span></h2><p class="card-meta">Newline-delimited JSON at <code>$XDG_RUNTIME_DIR/tuifana/&lt;session&gt;.sock</code> (mode <code>0600</code>) and <code>tuifana mcp</code> over stdio.</p></div>
+<div><h2>MCP &amp; Socket surface <span class="badge next">Planned · M2.5</span></h2><p class="card-meta">Planned newline-delimited JSON at <code>$XDG_RUNTIME_DIR/tuifana/&lt;session&gt;.sock</code> (mode <code>0600</code>) and <code>tuifana mcp</code> over stdio.</p></div>
 <div class="tbl-wrap"><table>
-<thead><tr><th>Method / Tool</th><th>Surface</th><th>Behaviour</th></tr></thead>
+<thead><tr><th>Method / Tool</th><th>Surface</th><th>Planned behaviour</th></tr></thead>
 <tbody>
 <tr><td><code>panel_find</code> / <code>panel_list</code></td><td>Read</td><td>Search panels across loaded dashboards by title, query, tags, or unit.</td></tr>
 <tr><td><code>panel_read</code></td><td>Read</td><td>Return <code>summary</code> (last/min/max/mean/trend/gaps/threshold), <code>json</code>, <code>text</code>, or <code>csv</code>.</td></tr>
@@ -386,16 +386,17 @@ def build_agent() -> None:
 <tr><td><code>time_set</code> / <code>wait_for</code></td><td>Act / Read</td><td>Set time range or block until a condition such as <code>last(cpu) &gt; 90 for 2m</code> holds.</td></tr>
 <tr><td><code>panel_before_after</code></td><td>Read</td><td>Compare equal windows before and after a deploy/mark with sample counts and noise level (always states <em>after</em>, never <em>because of</em>).</td></tr>
 <tr><td><code>classify</code></td><td>Read</td><td>Rank candidate panels for a redacted context event with score in <code>0..=1</code> and plain reason, or <code>abstain</code>.</td></tr>
+<tr><td><code>note_add</code> / <code>note_list</code> / <code>note_update</code> / <code>note_link</code></td><td>Work (M2.45)</td><td>Add and edit an agent's own notes (never deleting or rewriting a person's note); note text returned to agents is marked as data, not instructions.</td></tr>
 <tr><td><code>tuifana pop d1:p4</code></td><td>CLI</td><td>Open one panel alone in a new herdr or tmux pane linked to session time.</td></tr>
 </tbody></table></div>
 </section>
 
 <section class="sec sec-grid">
-<div><h2>Any agent: universal event schema &amp; hooks</h2><p class="card-meta">Every adapter maps into one small versioned JSON schema carrying <code>agent</code> and <code>session_id</code> so multiple concurrent agents can be tracked.</p></div>
+<div><h2>Any agent: universal event schema &amp; hooks <span class="badge next">Planned · M2.5+</span></h2><p class="card-meta">Planned adapters mapping every agent into one small versioned JSON schema carrying <code>agent</code> and <code>session_id</code> so multiple concurrent agents can be tracked.</p></div>
 <div>
 <dl>
 <div><dt>Direct ingestion (any tool, script, git hook, or CI job)</dt><dd>Send the documented schema via <code>tuifana event</code> (flags or JSON on stdin) or directly to the socket. Any MCP-capable agent can call MCP tools with zero hooks.</dd></div>
-<div><dt>Hook adapters (<code>tuifana hook</code> — always exits 0, &lt; 50 ms)</dt><dd>Built in order against each tool's official docs with recorded fixtures and shipped (never auto-installed) configs: (1) Claude Code, Codex (with explicit user trust-review notice), and Antigravity CLI (required; gaps filled via the herdr status watcher); (2) Kiro CLI V3 &amp; IDE via standalone <code>.kiro/hooks/*.json</code> (V3 only); (3) OpenCode small plugin.</dd></div>
+<div><dt>Hook adapters (<code>tuifana hook</code> — always exits 0, &lt; 50 ms)</dt><dd>Planned in order against each tool's official docs with recorded fixtures and shipped (never auto-installed) configs: (1) Claude Code, Codex (with explicit user trust-review notice), and Antigravity CLI (required; gaps filled via the herdr status watcher); (2) Kiro CLI V3 &amp; IDE via standalone <code>.kiro/hooks/*.json</code> (V3 only); (3) OpenCode small plugin.</dd></div>
 <div><dt>Optional herdr watcher</dt><dd>Reads only agent status and working directory for agents without hooks; pane text is never read unless the user explicitly enables it.</dd></div>
 </dl>
 <pre class="codeblock"><code>{
@@ -412,19 +413,28 @@ def build_agent() -> None:
 </section>
 
 <section class="sec sec-grid">
-<div><h2>Any model: <code>tuifana-classify</code></h2><p class="card-meta">One <code>Classifier</code> trait with five providers and <code>tuifana classify eval</code>.</p></div>
+<div><h2>Any model: <code>tuifana-classify</code> <span class="badge next">Planned · M2.5+</span></h2><p class="card-meta">Planned <code>Classifier</code> trait with five providers and <code>tuifana classify eval</code>.</p></div>
 <dl>
 <div><dt>Rules + local BM25 (default)</dt><dd>TOML rules plus local BM25 over titles, descriptions, queries, labels, and units. Zero network, zero model download, immediate answer on every hook.</dd></div>
 <div><dt>Tiny local feedback model &amp; local ONNX embeddings</dt><dd>Learns strictly from local kept/pinned/dismissed feedback, or uses a user-supplied/explicitly-fetched local ONNX embedding model.</dd></div>
 <div><dt>OpenAI-compatible endpoint &amp; local command provider</dt><dd>Supports Ollama, llama.cpp, vLLM, LM Studio, gateways, or any user-configured CLI command (JSON stdin/stdout, config-only — never configurable over socket, MCP, or dashboard).</dd></div>
 <div><dt>Strict safety boundaries</dt><dd>Read-only toward Grafana; secrets redacted before storage; non-loopback endpoints off until explicitly enabled per address and receive only redacted events + panel titles (never metric values, file contents, or prompts); API keys from env/command only; dashboard text always marked as untrusted data, never instructions.</dd></div>
 </dl>
+</section>
+
+<section class="sec sec-grid">
+<div><h2>herdr, Work &amp; Session insight <span class="badge next">Planned · M2.4 / M2.45 / M2.46</span></h2><p class="card-meta">Planned local agent-operations stack designed to work standalone without Grafana.</p></div>
+<dl>
+<div><dt>herdr integration &amp; unified backend (M2.4)</dt><dd>Live herdr socket source (<code>tuifana herd</code>), <code>herdr-plugin.toml</code>, opt-in <code>pane.report_metadata</code> publisher, <code>tuifana listen</code> (JSON lines, Influx, Prometheus remote write, OTLP), and headless <code>tuifana serve</code>.</dd></div>
+<div><dt>Work (M2.45)</dt><dd>Standalone <code>tuifana work</code> table over agent sessions, worktrees, and notes; read-only untrusted-repo git facts; Notes board; stable-ID custom classes; auto pages; multi-machine SSH Unix socket forwarding; separate never-evicted SQLite WAL database.</dd></div>
+<div><dt>Session insight (M2.46)</dt><dd>Strictly opt-in per agent (off by default); reads transcripts via wadachi normalised adapter or direct readers, redacts secrets first, produces a topic thread map, agent-session health flags, and a human-reviewed clean handover summary.</dd></div>
+</dl>
 </section>"""
 
     (DOCS / "agent.html").write_text(
         page_shell(
-            "Agent API — TUIFANA",
-            "Unix socket, MCP stdio tools, universal hooks, attention engine, and classifier design.",
+            "Agent API (Planned) — TUIFANA",
+            "Planned Unix socket, MCP stdio tools, universal hooks, attention engine, classifier, Work, and Session insight design.",
             "agent.html",
             body,
         ),
@@ -433,69 +443,78 @@ def build_agent() -> None:
 
 
 def build_compare() -> None:
-    inc_path = ROOT / "examples" / "incident-room.json"
-    inc_frames = ROOT / "compare" / "fixtures" / "incident-room.frames.json"
-    inc = json.loads(inc_path.read_text(encoding="utf-8"))
+    suites = [
+        (
+            "panel-atlas",
+            ROOT / "examples" / "panel-atlas.json",
+            ROOT / "compare" / "fixtures" / "panel-atlas.frames.json",
+        ),
+        (
+            "incident-room",
+            ROOT / "examples" / "incident-room.json",
+            ROOT / "compare" / "fixtures" / "incident-room.frames.json",
+        ),
+    ]
 
     COMPARE_DIR.mkdir(parents=True, exist_ok=True)
     graf_dir = COMPARE_DIR / "grafana"
 
-    featured = [
-        (4, "timeseries", 80, 18),
-        (5, "timeseries", 74, 17),
-        (1, "stat", 72, 14),
-        (2, "gauge", 72, 14),
-        (8, "table", 78, 15),
-        (6, "state-timeline", 74, 14),
-        (7, "status-history", 74, 14),
-        (10, "heatmap", 74, 15),
-        (11, "barchart", 74, 15),
-        (12, "geomap", 80, 18),
-    ]
-    panels_by_id = {int(p["id"]): p for p in walk_panels(inc.get("panels", []))}
     rows_html = []
-    for pid, ptype, w, h in featured:
-        p = panels_by_id.get(pid, {})
-        title = p.get("title", f"Panel {pid}")
-        svg_name = f"incident-panel-{pid}-{ptype}.svg"
-        render_svg(inc_path, inc_frames, pid, w, h, COMPARE_DIR / svg_name)
+    for suite_name, dash_path, frames_path in suites:
+        dash = json.loads(dash_path.read_text(encoding="utf-8"))
+        for p in walk_panels(dash.get("panels", [])):
+            ptype = p.get("type", "")
+            if ptype == "row":
+                continue
+            pid = int(p["id"])
+            title = p.get("title", f"Panel {pid}")
+            w = 80 if p.get("gridPos", {}).get("w", 12) >= 14 else 68
+            h = 18 if ptype in ("timeseries", "geomap") else 14
 
-        graf_png = graf_dir / f"panel-{pid}-{ptype}.png"
-        if graf_png.exists():
-            graf_slot = f'<img src="assets/compare/grafana/{html.escape(graf_png.name)}" alt="Grafana solo render of {html.escape(title)}" loading="lazy">'
-        else:
-            graf_slot = (
-                '<div class="cmp-pending"><div>'
-                "<strong>Awaiting Grafana capture</strong><br>"
-                "Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) "
-                "and copy <code>compare/out/grafana/incident-room/*.png</code> into "
-                "<code>docs/assets/compare/grafana/</code>."
-                "</div></div>"
-            )
+            svg_name = f"{suite_name}-panel-{pid}-{ptype}.svg"
+            svg_path = COMPARE_DIR / svg_name
+            render_svg(dash_path, frames_path, pid, w, h, svg_path)
 
-        rows_html.append(
-            f"""<article class="card">
-<div class="card-head"><h3>{html.escape(title)}</h3><span class="badge ok">{html.escape(ptype)}</span></div>
+            # Look for matching Grafana solo PNG under docs/assets/compare/grafana/<suite>/ or flat.
+            graf_candidates = [
+                graf_dir / suite_name / f"panel-{pid}-{ptype}.png",
+                graf_dir / f"{suite_name}-panel-{pid}-{ptype}.png",
+            ]
+            if suite_name == "incident-room":
+                graf_candidates.append(graf_dir / f"panel-{pid}-{ptype}.png")
+            graf_png = next((c for c in graf_candidates if c.exists()), None)
+
+            # Show a comparison pair ONLY when BOTH the TUIFANA SVG and Grafana PNG exist.
+            if svg_path.exists() and graf_png is not None:
+                rel_png = graf_png.relative_to(DOCS).as_posix()
+                rows_html.append(
+                    f"""<article class="card">
+<div class="card-head"><h3>{html.escape(title)}</h3><span class="badge ok">{html.escape(suite_name)} · {html.escape(ptype)}</span></div>
 <div class="cmp-row">
   <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/{html.escape(svg_name)}" alt="TUIFANA SVG render of {html.escape(title)}" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span>{graf_slot}</div>
+  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><img src="{html.escape(rel_png)}" alt="Grafana solo render of {html.escape(title)}" loading="lazy"></div>
 </div>
 </article>"""
-        )
+                )
+
+    if rows_html:
+        pairs_section = f"""<div style="display:grid;gap:1.5rem;margin-top:1.75rem">
+{"".join(rows_html)}
+</div>"""
+    else:
+        pairs_section = """<p class="card-meta" style="margin-top:1.5rem">No Grafana solo PNG pairs are committed to <code>docs/assets/compare/grafana/</code> in this build yet. Run <code>./compare/capture-grafana.sh</code> locally (plain <code>podman</code> or <code>docker</code> on <code>127.0.0.1</code>) and copy the captured PNGs into <code>docs/assets/compare/grafana/&lt;suite&gt;/</code>, then re-run <code>python3 scripts/build-docs.py</code>. Standalone TUIFANA SVGs for every panel are available on the <a href="gallery.html">Gallery</a> page.</p>"""
 
     body = f"""<div class="intro">
 <h1>Side-by-Side Comparison</h1>
-<p>Honest comparison against real Grafana OSS using the identical recorded <code>/api/ds/query</code> responses and fixed time range from <code>examples/incident-room.json</code>. TUIFANA SVGs are unretouched terminal cell buffers; Grafana panels are captured solo without logos or menus.</p>
+<p>Honest comparison against real Grafana OSS using identical recorded <code>/api/ds/query</code> responses and a fixed time range. TUIFANA SVGs are unretouched terminal cell buffers; Grafana panels are captured solo without logos or menus. Only pairs with both images present are shown below.</p>
 </div>
 <section class="sec">
 <pre class="codeblock"><code># 1. Regenerate all TUIFANA comparison SVGs locally (no containers):
 ./compare/render-tuifana.sh
 
-# 2. Capture matching solo Grafana PNGs via throwaway 127.0.0.1 container:
-./compare/capture-grafana.sh</code></pre>
-<div style="display:grid;gap:1.5rem;margin-top:1.75rem">
-{"".join(rows_html)}
-</div>
+# 2. Capture matching solo Grafana PNGs via throwaway 127.0.0.1 container (podman or docker):
+./compare/capture-grafana.sh [--browser /path/to/chromium]</code></pre>
+{pairs_section}
 </section>"""
 
     (DOCS / "compare.html").write_text(

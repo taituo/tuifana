@@ -14,77 +14,15 @@
 <main>
 <div class="intro">
 <h1>Side-by-Side Comparison</h1>
-<p>Honest comparison against real Grafana OSS using the identical recorded <code>/api/ds/query</code> responses and fixed time range from <code>examples/incident-room.json</code>. TUIFANA SVGs are unretouched terminal cell buffers; Grafana panels are captured solo without logos or menus.</p>
+<p>Honest comparison against real Grafana OSS using identical recorded <code>/api/ds/query</code> responses and a fixed time range. TUIFANA SVGs are unretouched terminal cell buffers; Grafana panels are captured solo without logos or menus. Only pairs with both images present are shown below.</p>
 </div>
 <section class="sec">
 <pre class="codeblock"><code># 1. Regenerate all TUIFANA comparison SVGs locally (no containers):
 ./compare/render-tuifana.sh
 
-# 2. Capture matching solo Grafana PNGs via throwaway 127.0.0.1 container:
-./compare/capture-grafana.sh</code></pre>
-<div style="display:grid;gap:1.5rem;margin-top:1.75rem">
-<article class="card">
-<div class="card-head"><h3>Core Path Latency p99 (Deploy &amp; Rollback)</h3><span class="badge ok">timeseries</span></div>
-<div class="cmp-row">
-  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-panel-4-timeseries.svg" alt="TUIFANA SVG render of Core Path Latency p99 (Deploy &amp; Rollback)" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><div class="cmp-pending"><div><strong>Awaiting Grafana capture</strong><br>Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) and copy <code>compare/out/grafana/incident-room/*.png</code> into <code>docs/assets/compare/grafana/</code>.</div></div></div>
-</div>
-</article><article class="card">
-<div class="card-head"><h3>Checkout 5xx Rate vs Orders/min</h3><span class="badge ok">timeseries</span></div>
-<div class="cmp-row">
-  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-panel-5-timeseries.svg" alt="TUIFANA SVG render of Checkout 5xx Rate vs Orders/min" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><div class="cmp-pending"><div><strong>Awaiting Grafana capture</strong><br>Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) and copy <code>compare/out/grafana/incident-room/*.png</code> into <code>docs/assets/compare/grafana/</code>.</div></div></div>
-</div>
-</article><article class="card">
-<div class="card-head"><h3>SLO Availability (1h)</h3><span class="badge ok">stat</span></div>
-<div class="cmp-row">
-  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-panel-1-stat.svg" alt="TUIFANA SVG render of SLO Availability (1h)" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><div class="cmp-pending"><div><strong>Awaiting Grafana capture</strong><br>Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) and copy <code>compare/out/grafana/incident-room/*.png</code> into <code>docs/assets/compare/grafana/</code>.</div></div></div>
-</div>
-</article><article class="card">
-<div class="card-head"><h3>Peak Saturation</h3><span class="badge ok">gauge</span></div>
-<div class="cmp-row">
-  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-panel-2-gauge.svg" alt="TUIFANA SVG render of Peak Saturation" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><div class="cmp-pending"><div><strong>Awaiting Grafana capture</strong><br>Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) and copy <code>compare/out/grafana/incident-room/*.png</code> into <code>docs/assets/compare/grafana/</code>.</div></div></div>
-</div>
-</article><article class="card">
-<div class="card-head"><h3>Service Triage Table (Sorted by p99)</h3><span class="badge ok">table</span></div>
-<div class="cmp-row">
-  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-panel-8-table.svg" alt="TUIFANA SVG render of Service Triage Table (Sorted by p99)" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><div class="cmp-pending"><div><strong>Awaiting Grafana capture</strong><br>Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) and copy <code>compare/out/grafana/incident-room/*.png</code> into <code>docs/assets/compare/grafana/</code>.</div></div></div>
-</div>
-</article><article class="card">
-<div class="card-head"><h3>Service Health Transitions</h3><span class="badge ok">state-timeline</span></div>
-<div class="cmp-row">
-  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-panel-6-state-timeline.svg" alt="TUIFANA SVG render of Service Health Transitions" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><div class="cmp-pending"><div><strong>Awaiting Grafana capture</strong><br>Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) and copy <code>compare/out/grafana/incident-room/*.png</code> into <code>docs/assets/compare/grafana/</code>.</div></div></div>
-</div>
-</article><article class="card">
-<div class="card-head"><h3>Regional Probe History</h3><span class="badge ok">status-history</span></div>
-<div class="cmp-row">
-  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-panel-7-status-history.svg" alt="TUIFANA SVG render of Regional Probe History" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><div class="cmp-pending"><div><strong>Awaiting Grafana capture</strong><br>Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) and copy <code>compare/out/grafana/incident-room/*.png</code> into <code>docs/assets/compare/grafana/</code>.</div></div></div>
-</div>
-</article><article class="card">
-<div class="card-head"><h3>Checkout Latency Distribution</h3><span class="badge ok">heatmap</span></div>
-<div class="cmp-row">
-  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-panel-10-heatmap.svg" alt="TUIFANA SVG render of Checkout Latency Distribution" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><div class="cmp-pending"><div><strong>Awaiting Grafana capture</strong><br>Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) and copy <code>compare/out/grafana/incident-room/*.png</code> into <code>docs/assets/compare/grafana/</code>.</div></div></div>
-</div>
-</article><article class="card">
-<div class="card-head"><h3>HTTP 2xx / 4xx / 5xx by Service</h3><span class="badge ok">barchart</span></div>
-<div class="cmp-row">
-  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-panel-11-barchart.svg" alt="TUIFANA SVG render of HTTP 2xx / 4xx / 5xx by Service" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><div class="cmp-pending"><div><strong>Awaiting Grafana capture</strong><br>Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) and copy <code>compare/out/grafana/incident-room/*.png</code> into <code>docs/assets/compare/grafana/</code>.</div></div></div>
-</div>
-</article><article class="card">
-<div class="card-head"><h3>Global Edge POP Impact</h3><span class="badge ok">geomap</span></div>
-<div class="cmp-row">
-  <div class="cmp-slot"><span class="cmp-label">TUIFANA (exact cell-buffer SVG, recorded frames)</span><img src="assets/compare/incident-panel-12-geomap.svg" alt="TUIFANA SVG render of Global Edge POP Impact" loading="lazy"></div>
-  <div class="cmp-slot"><span class="cmp-label">Grafana OSS (solo panel, same recorded frames &amp; range)</span><div class="cmp-pending"><div><strong>Awaiting Grafana capture</strong><br>Run <code>./compare/capture-grafana.sh</code> locally (127.0.0.1 throwaway container) and copy <code>compare/out/grafana/incident-room/*.png</code> into <code>docs/assets/compare/grafana/</code>.</div></div></div>
-</div>
-</article>
-</div>
+# 2. Capture matching solo Grafana PNGs via throwaway 127.0.0.1 container (podman or docker):
+./compare/capture-grafana.sh [--browser /path/to/chromium]</code></pre>
+<p class="card-meta" style="margin-top:1.5rem">No Grafana solo PNG pairs are committed to <code>docs/assets/compare/grafana/</code> in this build yet. Run <code>./compare/capture-grafana.sh</code> locally (plain <code>podman</code> or <code>docker</code> on <code>127.0.0.1</code>) and copy the captured PNGs into <code>docs/assets/compare/grafana/&lt;suite&gt;/</code>, then re-run <code>python3 scripts/build-docs.py</code>. Standalone TUIFANA SVGs for every panel are available on the <a href="gallery.html">Gallery</a> page.</p>
 </section>
 </main>
 <footer>

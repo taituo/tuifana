@@ -259,6 +259,14 @@ pub fn parse_single_grafana_frame(val: &Value) -> Result<DataFrame, String> {
                 }
                 FieldValues::Boolean(vec)
             }
+            "frame" | "other" => {
+                let mut vec = Vec::with_capacity(raw_col.len());
+                for item in raw_col {
+                    let s = extract_sparkline_or_text(item);
+                    vec.push(s);
+                }
+                FieldValues::String(vec)
+            }
             _ => {
                 let mut vec = Vec::with_capacity(raw_col.len());
                 for item in raw_col {
@@ -289,6 +297,65 @@ pub fn parse_single_grafana_frame(val: &Value) -> Result<DataFrame, String> {
         fields,
         meta,
     })
+}
+
+/// Extract comma-separated numeric values from a nested Grafana sparkline DataFrame
+/// (`{ "fields": [{ "values": [...] }] }` or `{ "data": { "values": [[...]] } }`) or
+/// JSON numeric array, falling back to stringified JSON for other structured values.
+fn extract_sparkline_or_text(item: &Value) -> Option<String> {
+    if item.is_null() {
+        return None;
+    }
+    if let Some(st) = item.as_str() {
+        return Some(st.to_owned());
+    }
+    if let Some(arr) = item.as_array()
+        && let Some(csv) = join_number_array(arr)
+    {
+        return Some(csv);
+    }
+    // Grafana frontend DataFrame shape: `{ "fields": [{ "type": "number", "values": [...] }] }`
+    if let Some(fields) = item.get("fields").and_then(Value::as_array) {
+        for f in fields {
+            if f.get("type").and_then(Value::as_str) != Some("time")
+                && let Some(vals) = f.get("values").and_then(Value::as_array)
+                && let Some(csv) = join_number_array(vals)
+            {
+                return Some(csv);
+            }
+        }
+    }
+    // Wire DataFrame shape: `{ "data": { "values": [[...]] } }`
+    if let Some(cols) = item
+        .get("data")
+        .and_then(|d| d.get("values"))
+        .and_then(Value::as_array)
+    {
+        for col in cols {
+            if let Some(arr) = col.as_array()
+                && let Some(csv) = join_number_array(arr)
+            {
+                return Some(csv);
+            }
+        }
+    }
+    Some(item.to_string())
+}
+
+fn join_number_array(arr: &[Value]) -> Option<String> {
+    let mut parts = Vec::with_capacity(arr.len());
+    let mut num_count = 0usize;
+    for v in arr {
+        if let Some(n) = v.as_f64().filter(|x| x.is_finite()) {
+            parts.push(format!("{n}"));
+            num_count += 1;
+        }
+    }
+    if num_count >= 2 {
+        Some(parts.join(","))
+    } else {
+        None
+    }
 }
 
 /// Encode `DataFrame`s into Grafana's exact `/api/ds/query` JSON wire format.
@@ -492,5 +559,38 @@ mod tests {
         assert!(csv.starts_with("Time,checkout,state,healthy\n"));
         assert!(csv.contains("2024-12-16T11:00:00Z,42.5,OK,true\n"));
         assert!(csv.contains("2024-12-16T11:01:00Z,,WRN,false\n"));
+    }
+
+    #[test]
+    fn decodes_nested_sparkline_dataframe_cells() {
+        let payload = json!({
+            "results": {
+                "A": {
+                    "frames": [{
+                        "schema": {
+                            "name": "triage",
+                            "fields": [
+                                { "name": "Service", "type": "string" },
+                                { "name": "Trend", "type": "other" }
+                            ]
+                        },
+                        "data": {
+                            "values": [
+                                ["checkout", "search"],
+                                [
+                                    { "fields": [{ "name": "y", "type": "number", "values": [36.0, 287.0, 37.0] }] },
+                                    [12.0, 14.0, 13.0]
+                                ]
+                            ]
+                        }
+                    }]
+                }
+            }
+        });
+        let frames = parse_grafana_frames_any(&payload).expect("decode sparkline frame");
+        assert_eq!(frames.len(), 1);
+        let trend = frames[0].fields.get(1).expect("Trend field");
+        assert_eq!(trend.as_str(0), Some("36,287,37"));
+        assert_eq!(trend.as_str(1), Some("12,14,13"));
     }
 }
