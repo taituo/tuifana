@@ -16,6 +16,11 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.85"
+repository = "https://github.com/taituo/tuifana"
+homepage = "https://github.com/taituo/tuifana"
+readme = "README.md"
+keywords = ["grafana", "tui", "terminal", "observability", "ratatui"]
+categories = ["command-line-utilities", "visualization"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

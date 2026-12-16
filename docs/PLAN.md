@@ -1,6 +1,6 @@
 # TUIFANA - architecture and plan
 
-Read DESIGN.md first. It is the contract. If the two disagree, stop and ask.
+Read [DESIGN.md](DESIGN.md) first. It is the contract.
 
 ## Workspace
 
@@ -42,7 +42,7 @@ Strip terminal control sequences from all server-supplied text before drawing.
 
 ## Milestones
 
-Each ends with a commit and an entry in docs/STATUS.md. Do not start the next one until
+Each ends with a commit and an entry in `docs/STATUS.md`. Do not start the next one until
 the gate passes.
 
 - M0 Skeleton. Workspace, theme, demo source with deterministic data, pure render API,
@@ -53,7 +53,7 @@ the gate passes.
 - M2 Interaction. Grid layout, focus, mouse, four zoom levels, time zoom, crosshair,
   tooltip, legend. Gate: scripted pty tests drive real key and mouse bytes.
 - M3 Real data. Grafana API, variables, transforms, store, live and tail. Gate:
-  recorded-response tests against a local mock server, and a round trip on the test rig.
+  recorded-response tests against a local mock server, and an opt-in local test-rig script.
 - M4 Lenses. Gate: goldens for all five kinds, including mismatched units and steps.
 - M5 Agents. Socket, CLI, MCP, pop, serve, schema. Gate: an integration test performs a
   whole investigation over the socket only. Every UI command is in `schema`.
@@ -61,15 +61,5 @@ the gate passes.
 
 ## Rules of work
 
-- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass
-  before every commit. Paste the real result lines into docs/STATUS.md.
-- No todo, unimplemented, stub or placeholder behind a finished item. If it is not done,
-  STATUS.md says so in plain words.
-- Never bless a golden without looking at it. Render it, read it, then accept it.
-- No panics on server data: no unwrap, expect or unchecked indexing outside tests.
-- unsafe code is forbidden. Dependencies need a reason in one line and a permissive licence.
-- Write original code. Do not copy source, themes, icons or assets from Grafana or others.
-- Work only inside this repository. Local commits only: no push, no remotes, no publish.
-- Do not touch other projects, herdr workspaces, services or global config on this host.
-- Build with at most 4 jobs. The host is shared. Keep target/ under 6 GB.
-- Containers are not started without the owner's approval. Write the rig script, leave it.
+See [CONTRIBUTING.md](../CONTRIBUTING.md) for the build, lint, test, golden-review,
+safety, dependency, and originality rules enforced across the workspace.

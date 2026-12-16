@@ -2,20 +2,19 @@
 
 ## Milestones
 
-- [x] **M0 Skeleton** — complete (including independent review fixes).
+- [x] **M0 Skeleton** — complete.
   - 8-crate Cargo workspace (`tuifana-model`, `tuifana-frame`, `tuifana-source`, `tuifana-store`, `tuifana-render`, `tuifana-core`, `tuifana-agent`, `tuifana`) with workspace lints forbidding `unsafe_code`, `unwrap_used`, `expect_used`, `indexing_slicing`, `panic`, `todo`, and `unimplemented` outside tests.
   - Kaamos (polar night), Paper (light), and Mono themes with TrueColor -> ANSI 256 -> ANSI 16 -> NoColor adaptation and `NO_COLOR` support.
   - Pure `render_panel(PanelRenderInput) -> PanelRenderOutput` API returning `ratatui::Buffer`, panel-local `HitRegion`s, domains, and explicit notices with zero IO and zero clock reads.
   - Shared reusable chart modules under `tuifana-render::chart` (`PlotFrame`, `axes`, `strokes`, `legend`, `tooltip`).
   - Consistent per-axis unit scaling (`format_axis_ticks_consistent`, tested across `ms`, `s`, `KiB`).
-  - Honest overflow indicators (`+N`) whenever legend items or tooltip rows are omitted for space.
-  - Visually distinct dotted gridlines (`·`) vs threshold lines (`═` crit, `╍`/`━` warn) with non-overlapping threshold labels (`✖ 120 ms`, `▲ 80 ms`) verified never to cover series ink.
+  - Explicit overflow indicators (`+N`) whenever legend items or tooltip rows are omitted for space.
+  - Distinct dotted gridlines (`·`) vs threshold lines (`═` crit, `╍`/`━` warn) with non-overlapping threshold labels (`✖ 120 ms`, `▲ 80 ms`) verified never to cover series ink.
   - Calm data-age formatting (`now`, `5s`, `2m`, `3h`, `2d`).
   - Golden-test harness with 3 visually inspected goldens (`timeseries_full_80x24`, `timeseries_compact_44x10`, `timeseries_tiny_40x1`) plus series-ink preservation test.
   - `tuifana render` CLI printing one ANSI or plain-text frame and exiting.
-- [ ] **M1 Core panels** — in progress (committing per panel type and wiring each into `tuifana demo`).
-  - Done: `timeseries` (sizes only; edge-case goldens next).
-  - Pending: `timeseries` edge cases, `row`, `stat`, `gauge`, `bargauge`, `state-timeline`, `status-history`, `table`, `piechart`, `barchart`, `text`, `heatmap`, `histogram`, `geomap`, and `tuifana demo`.
+  - Public repository scaffolding: `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CONTRIBUTING.md`, and Cargo package metadata.
+- [ ] **M1 Core panels** — not started. (Non-timeseries panel types currently render via the explicit fallback data table.)
 - [ ] **M2 Interaction** — not started.
 - [ ] **M3 Real data** — not started.
 - [ ] **M4 Lenses** — not started.
@@ -24,11 +23,11 @@
 
 ## Open questions
 
-- **M3 test rig vs container rule**: `PLAN.md` specifies "a round trip on the test rig" for M3 and "Containers are not started without the owner's approval. Write the rig script, leave it." When reaching M3, TUIFANA will run automated round-trip tests against an in-process local mock Grafana/Prometheus HTTP + WebSocket server, and write the container test-rig script (`scripts/test-rig.sh`) without starting containers.
+- **Local Grafana integration rig (M3):** Automated test suites run against an in-process mock HTTP/WebSocket server so `cargo test` requires no external services or containers. A standalone container rig script will be provided for opt-in manual end-to-end testing against a live Grafana instance.
 
 ## Verification log
 
-### M0 Gate + Review Fixes
+### M0 Gate + Public Repository Setup
 
 ```text
 cargo fmt --check: exit 0

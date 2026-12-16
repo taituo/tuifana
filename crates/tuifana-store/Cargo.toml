@@ -1,9 +1,12 @@
 [package]
 name = "tuifana-store"
+description = "Query cache and ring-buffer storage for TUIFANA"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 [lints]
 workspace = true

@@ -1,9 +1,12 @@
 [package]
 name = "tuifana-source"
+description = "Async Grafana, Prometheus, and deterministic demo data sources for TUIFANA"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 [lints]
 workspace = true
