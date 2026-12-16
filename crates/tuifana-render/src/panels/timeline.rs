@@ -384,12 +384,13 @@ fn paint_status_history_lane(
     };
     let buckets = (w / step_w).max(1);
 
+    let span = x_range.duration_ms() as f64;
     for b in 0..buckets {
-        let frac = (b as f64 + 0.5) / (buckets as f64);
-        let t = x_range.from_ms + (frac * (x_range.duration_ms() as f64)).round() as i64;
+        let t0 = x_range.from_ms + ((b as f64) / (buckets as f64) * span).round() as i64;
+        let t1 = x_range.from_ms + (((b + 1) as f64) / (buckets as f64) * span).round() as i64;
         let bx = x.saturating_add((b * step_w) as u16);
         let bw = (tile_w as u16).min(x.saturating_add(width).saturating_sub(bx));
-        let Some(st) = state_at_time(&lane.points, t) else {
+        let Some(st) = worst_state_in_bucket(&lane.points, t0, t1) else {
             for dx in 0..bw {
                 set_cell(buf, bx.saturating_add(dx), y, "·", theme.ridge_style());
             }
@@ -425,13 +426,49 @@ fn state_at_time(points: &[StatePoint], t: i64) -> Option<ResolvedState> {
     let idx = points.partition_point(|p| p.time_ms <= t);
     if idx == 0 {
         let first = points.first()?;
-        // Only match near the first point if there's only 1 point or within half-interval.
         if points.len() == 1 {
             return first.state.clone();
         }
         return None;
     }
     points.get(idx - 1).and_then(|p| p.state.clone())
+}
+
+/// Aggregate all samples falling in `[t0, t1)` by worst severity (`✖ > ▲ > ▪ > ●`)
+/// so errors and warnings never vanish when downsampled onto narrow status-history panels.
+fn worst_state_in_bucket(points: &[StatePoint], t0: i64, t1: i64) -> Option<ResolvedState> {
+    let mut found_in_bucket = false;
+    let mut best: Option<ResolvedState> = None;
+    let mut best_rank: u8 = 0;
+
+    for p in points {
+        if p.time_ms >= t0 && p.time_ms < t1 {
+            found_in_bucket = true;
+            if let Some(ref st) = p.state {
+                let rank = severity_rank(st.glyph);
+                if best.is_none() || rank >= best_rank {
+                    best = Some(st.clone());
+                    best_rank = rank;
+                }
+            }
+        }
+    }
+
+    if found_in_bucket {
+        best
+    } else {
+        let mid = t0 + (t1.saturating_sub(t0)) / 2;
+        state_at_time(points, mid)
+    }
+}
+
+const fn severity_rank(glyph: &str) -> u8 {
+    match glyph.as_bytes() {
+        b"\xe2\x9c\x96" => 4, // ✖ crit
+        b"\xe2\x96\xb2" => 3, // ▲ warn
+        b"\xe2\x96\xaa" => 2, // ▪ custom/other
+        _ => 1,               // ● ok
+    }
 }
 
 fn extract_lanes(input: &PanelRenderInput<'_>) -> Vec<StateLane> {

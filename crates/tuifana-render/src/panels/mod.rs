@@ -26,6 +26,7 @@ pub fn dispatch_panel(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
         PanelType::Gauge => gauge::render_gauge(input),
         PanelType::BarGauge => bargauge::render_bargauge(input),
         PanelType::StateTimeline => timeline::render_state_timeline(input),
+        PanelType::StatusHistory => timeline::render_status_history(input),
         PanelType::Timeseries => timeseries::render_timeseries(input),
         _ => render_fallback_table(input),
     }

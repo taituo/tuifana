@@ -477,6 +477,68 @@ pub fn demo_state_timeline_frames(range: TimeRange) -> Vec<DataFrame> {
     vec![df]
 }
 
+/// Build the demo `status-history` panel (discrete probe check grid across time).
+#[must_use]
+pub fn demo_status_history_panel() -> Panel {
+    let mut panel = Panel::new(6, "Endpoint Probe History", PanelType::StatusHistory);
+    panel.grid_pos = GridPos {
+        x: 0,
+        y: 25,
+        w: 12,
+        h: 7,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:probe_history".to_owned()),
+        legend_format: None,
+        interval: Some("4m".to_owned()),
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:probe_history"}),
+    }];
+    panel
+}
+
+/// Deterministic frames for `status-history` (3 regions with 200/503/429 & gaps).
+#[must_use]
+pub fn demo_status_history_frames(range: TimeRange) -> Vec<DataFrame> {
+    let n = 16usize;
+    let step = range.duration_ms() / (n as i64 - 1).max(1);
+    let mut times = Vec::with_capacity(n);
+    let mut eu = Vec::with_capacity(n);
+    let mut us = Vec::with_capacity(n);
+    let mut ap = Vec::with_capacity(n);
+
+    for i in 0..n {
+        times.push(Some(range.from_ms + (i as i64) * step));
+        eu.push(Some(if i == 9 || i == 10 {
+            "ERR".to_owned()
+        } else if i == 8 {
+            "WRN".to_owned()
+        } else {
+            "OK".to_owned()
+        }));
+        us.push(if i == 6 || i == 7 {
+            None
+        } else {
+            Some("OK".to_owned())
+        });
+        ap.push(Some(if i == 11 {
+            "WRN".to_owned()
+        } else {
+            "OK".to_owned()
+        }));
+    }
+
+    let mut df = DataFrame::new("probes");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::time("Time", times));
+    df.fields.push(Field::string("eu-north-1", eu));
+    df.fields.push(Field::string("us-east-1", us));
+    df.fields.push(Field::string("ap-northeast-1", ap));
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -506,6 +568,8 @@ pub fn demo_dashboard() -> Dashboard {
             demo_gauge_panel(),
             demo_bargauge_panel(),
             demo_state_timeline_panel(),
+            demo_row_panel(101, "Status, Distribution & Tables", 24),
+            demo_status_history_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),
@@ -527,6 +591,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
         "demo:resource_pressure" => demo_gauge_frames(range),
         "demo:worker_saturation" => demo_bargauge_frames(range),
         "demo:service_states" => demo_state_timeline_frames(range),
+        "demo:probe_history" => demo_status_history_frames(range),
         _ => demo_timeseries_frames(range),
     }
 }
