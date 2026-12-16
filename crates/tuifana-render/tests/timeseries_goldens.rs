@@ -77,6 +77,12 @@ fn timeseries_golden_tiny_40x1() {
 }
 
 #[test]
+fn timeseries_edge_case_goldens() {
+    let panel = demo_timeseries_panel();
+    common::assert_panel_edge_goldens("timeseries", &panel);
+}
+
+#[test]
 fn threshold_labels_never_overwrite_series_ink() {
     let range = demo_time_range();
     let frames = demo_timeseries_frames(range);

@@ -472,6 +472,7 @@ fn pick_time_scale(max_seconds: f64, to_seconds: f64, zero_suffix: &str) -> (f64
     if max_seconds == 0.0 {
         return (1.0, String::new(), zero_suffix.to_owned());
     }
+    const YEAR_S: f64 = 365.0 * 86_400.0;
     let (sec_mul, suffix) = if max_seconds < 1e-6 {
         (1e9, " ns")
     } else if max_seconds < 1e-3 {
@@ -484,8 +485,14 @@ fn pick_time_scale(max_seconds: f64, to_seconds: f64, zero_suffix: &str) -> (f64
         (1.0 / 60.0, " m")
     } else if max_seconds < 86_400.0 {
         (1.0 / 3_600.0, " h")
-    } else {
+    } else if max_seconds < YEAR_S {
         (1.0 / 86_400.0, " d")
+    } else if max_seconds < YEAR_S * 1_000.0 {
+        (1.0 / YEAR_S, " y")
+    } else if max_seconds < YEAR_S * 1_000_000.0 {
+        (1.0 / (YEAR_S * 1_000.0), " Ky")
+    } else {
+        (1.0 / (YEAR_S * 1_000_000.0), " My")
     };
     (to_seconds * sec_mul, String::new(), suffix.to_owned())
 }
@@ -646,6 +653,7 @@ fn format_scaled(value: f64, base: f64, units: &[&str], decimals: Option<u8>) ->
 }
 
 fn format_time_seconds(seconds: f64, zero_suffix: &str, decimals: Option<u8>) -> FormattedValue {
+    const YEAR_S: f64 = 365.0 * 86_400.0;
     let abs = seconds.abs();
     let (val, suffix) = if abs == 0.0 {
         (0.0, zero_suffix)
@@ -661,8 +669,14 @@ fn format_time_seconds(seconds: f64, zero_suffix: &str, decimals: Option<u8>) ->
         (seconds / 60.0, " m")
     } else if abs < 86_400.0 {
         (seconds / 3_600.0, " h")
-    } else {
+    } else if abs < YEAR_S {
         (seconds / 86_400.0, " d")
+    } else if abs < YEAR_S * 1_000.0 {
+        (seconds / YEAR_S, " y")
+    } else if abs < YEAR_S * 1_000_000.0 {
+        (seconds / (YEAR_S * 1_000.0), " Ky")
+    } else {
+        (seconds / (YEAR_S * 1_000_000.0), " My")
     };
     let number = format_number(val, decimals);
     FormattedValue {

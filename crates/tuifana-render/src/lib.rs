@@ -7,11 +7,15 @@ pub mod axis;
 pub mod canvas;
 pub mod chart;
 pub mod chrome;
+pub mod dashboard;
 pub mod output;
 pub mod panels;
 pub mod text;
 pub mod theme;
 
+pub use dashboard::{
+    DashboardRenderInput, DashboardRenderOutput, PanelSlot, layout_dashboard_grid, render_dashboard,
+};
 pub use output::{
     GeoViewport, HitKind, HitRegion, PanelRenderInput, PanelRenderOutput, RenderContext, SizeClass,
     StreamMode, TableViewState, blit_buffer, buffer_to_ansi, buffer_to_plain_text,

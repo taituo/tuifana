@@ -2,10 +2,12 @@
 
 use clap::{Parser, Subcommand, ValueEnum};
 use ratatui::layout::Size;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use tuifana_model::{TimeRange, parse_dashboard_json};
 use tuifana_render::{
-    ColorMode, PanelRenderInput, RenderContext, StreamMode, Theme, ThemeName, render_panel,
+    ColorMode, DashboardRenderInput, PanelRenderInput, RenderContext, StreamMode, Theme, ThemeName,
+    buffer_to_ansi, buffer_to_plain_text, layout_dashboard_grid, render_dashboard, render_panel,
 };
 use tuifana_source::demo::{DEMO_NOW_MS, demo_dashboard, demo_time_range, query_demo_panel};
 
@@ -48,6 +50,24 @@ enum Commands {
         /// Render the panel with focus accent bar enabled.
         #[arg(long)]
         focused: bool,
+    },
+    /// Render the deterministic multi-panel showcase dashboard.
+    Demo {
+        /// Output width in terminal columns.
+        #[arg(long, default_value_t = 120)]
+        width: u16,
+        /// Output height in terminal rows (omit to fit all panels).
+        #[arg(long)]
+        height: Option<u16>,
+        /// Theme name: kaamos, paper, or mono.
+        #[arg(long, default_value = "kaamos")]
+        theme: String,
+        /// Output format: ansi or text.
+        #[arg(long, value_enum, default_value_t = RenderFormat::Ansi)]
+        format: RenderFormat,
+        /// Color capability override: auto, truecolor, 256, 16, or none.
+        #[arg(long, default_value = "auto")]
+        color_mode: String,
     },
 }
 
@@ -92,7 +112,79 @@ fn run(cli: Cli) -> Result<(), String> {
             &color_mode,
             focused,
         ),
+        Commands::Demo {
+            width,
+            height,
+            theme,
+            format,
+            color_mode,
+        } => cmd_demo(width, height, &theme, format, &color_mode),
     }
+}
+
+fn cmd_demo(
+    width: u16,
+    height_opt: Option<u16>,
+    theme_arg: &str,
+    format: RenderFormat,
+    color_mode_arg: &str,
+) -> Result<(), String> {
+    let theme_name = ThemeName::parse(theme_arg)
+        .ok_or_else(|| format!("unknown theme '{theme_arg}' (expected kaamos, paper, or mono)"))?;
+    let color_mode = resolve_color_mode(color_mode_arg, theme_name)?;
+    let theme = Theme::from_name(theme_name, color_mode);
+
+    let dash = demo_dashboard();
+    let range = demo_time_range();
+    let mut frames_by_panel = BTreeMap::new();
+    for panel in &dash.panels {
+        frames_by_panel.insert(panel.id, query_demo_panel(panel, range));
+    }
+
+    let collapsed = BTreeSet::new();
+    let (_, content_h) = layout_dashboard_grid(&dash.panels, width.max(20), &collapsed);
+    let total_h = height_opt
+        .unwrap_or_else(|| content_h.saturating_add(4))
+        .max(6);
+
+    let errors = BTreeMap::new();
+    let marked = BTreeSet::new();
+    let hidden = BTreeMap::new();
+    let isolated = BTreeMap::new();
+    let focused_panel = dash
+        .panels
+        .iter()
+        .find(|p| p.panel_type != tuifana_model::PanelType::Row)
+        .or_else(|| dash.panels.first())
+        .map(|p| p.id);
+
+    let out = render_dashboard(&DashboardRenderInput {
+        dashboard: &dash,
+        frames_by_panel: &frames_by_panel,
+        errors_by_panel: &errors,
+        theme: &theme,
+        size: Size::new(width.max(20), total_h),
+        time_range: range,
+        now_ms: DEMO_NOW_MS,
+        data_updated_ms: Some(DEMO_NOW_MS),
+        stream_mode: StreamMode::Static,
+        focused_panel,
+        marked_panels: &marked,
+        collapsed_rows: &collapsed,
+        scroll_y: 0,
+        crosshair_time_ms: None,
+        hover_pos: None,
+        hidden_series_by_panel: &hidden,
+        isolated_series_by_panel: &isolated,
+        key_hints: "hjkl focus  +/- zoom  [ ] history  space mark  c lens  q quit",
+        buffer_health: "mem",
+    });
+
+    match format {
+        RenderFormat::Ansi => print!("{}", buffer_to_ansi(&out.buffer, color_mode)),
+        RenderFormat::Text => print!("{}", buffer_to_plain_text(&out.buffer)),
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
