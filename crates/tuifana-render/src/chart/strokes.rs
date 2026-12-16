@@ -423,11 +423,18 @@ pub fn draw_unstacked_series(
                     continue;
                 };
                 let top_cy = norm_to_cell_y(norm.clamp(0.0, 1.0), ch);
-                let (y_start, y_end) = if top_cy <= zero_cy {
-                    (top_cy, zero_cy)
+                // Start area fill strictly below the curve's own cell row so the
+                // background wash glows under the line and never rises above it.
+                let (y_start, y_end) = if top_cy < zero_cy {
+                    (top_cy.saturating_add(1), zero_cy)
+                } else if top_cy > zero_cy {
+                    (zero_cy, top_cy.saturating_sub(1))
                 } else {
-                    (zero_cy, top_cy)
+                    continue;
                 };
+                if y_start > y_end {
+                    continue;
+                }
                 let span_rows = (y_end.saturating_sub(y_start)).max(1) as f32;
                 for cy in y_start..=y_end {
                     let t = if use_grad {
@@ -435,7 +442,7 @@ pub fn draw_unstacked_series(
                     } else {
                         0.65
                     };
-                    let alpha = max_alpha * (0.25 + 0.75 * t.clamp(0.0, 1.0));
+                    let alpha = max_alpha * (0.18 + 0.82 * t.clamp(0.0, 1.0));
                     canvas.set_bg(cx, cy, theme.surface_tint(s.rgb, alpha));
                 }
             }

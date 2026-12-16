@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use tuifana_model::{TimeRange, parse_dashboard_json};
 use tuifana_render::{
     ColorMode, DashboardRenderInput, PanelRenderInput, RenderContext, StreamMode, Theme, ThemeName,
-    buffer_to_ansi, buffer_to_plain_text, layout_dashboard_grid, render_dashboard, render_panel,
+    buffer_to_ansi, buffer_to_plain_text, buffer_to_svg, layout_dashboard_grid, render_dashboard,
+    render_panel,
 };
 use tuifana_source::demo::{DEMO_NOW_MS, demo_dashboard, demo_time_range, query_demo_panel};
 
@@ -75,6 +76,7 @@ enum Commands {
 enum RenderFormat {
     Ansi,
     Text,
+    Svg,
 }
 
 fn main() {
@@ -144,7 +146,7 @@ fn cmd_demo(
     let collapsed = BTreeSet::new();
     let (_, content_h) = layout_dashboard_grid(&dash.panels, width.max(20), &collapsed);
     let total_h = height_opt
-        .unwrap_or_else(|| content_h.saturating_add(4))
+        .unwrap_or_else(|| content_h.saturating_add(2))
         .max(6);
 
     let errors = BTreeMap::new();
@@ -176,13 +178,14 @@ fn cmd_demo(
         hover_pos: None,
         hidden_series_by_panel: &hidden,
         isolated_series_by_panel: &isolated,
-        key_hints: "hjkl focus  +/- zoom  [ ] history  space mark  c lens  q quit",
+        key_hints: "",
         buffer_health: "mem",
     });
 
     match format {
         RenderFormat::Ansi => print!("{}", buffer_to_ansi(&out.buffer, color_mode)),
         RenderFormat::Text => print!("{}", buffer_to_plain_text(&out.buffer)),
+        RenderFormat::Svg => print!("{}", buffer_to_svg(&out.buffer, &theme)),
     }
     Ok(())
 }
@@ -247,6 +250,7 @@ fn cmd_render(
     match format {
         RenderFormat::Ansi => print!("{}", output.to_ansi(color_mode)),
         RenderFormat::Text => print!("{}", output.to_plain_text()),
+        RenderFormat::Svg => print!("{}", output.to_svg(&theme)),
     }
     Ok(())
 }

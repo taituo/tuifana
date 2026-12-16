@@ -133,6 +133,20 @@ pub fn render_gauge(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
         .unwrap_or(body.height)
         .max(1);
 
+    let max_label_w = items
+        .iter()
+        .take(shown)
+        .map(|it| {
+            let txt = match it.severity {
+                Some(sev) => format!("{} {}", sev.glyph(), it.label),
+                None => it.label.clone(),
+            };
+            text_width(&txt) as u16
+        })
+        .max()
+        .unwrap_or(0);
+    let show_minmax_all = show_minmax && tile_w >= max_label_w.saturating_add(14);
+
     for (idx, item) in items.iter().take(shown).enumerate() {
         let c = (idx % cols) as u16;
         let r = (idx / cols) as u16;
@@ -149,7 +163,7 @@ pub fn render_gauge(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
             Rect::new(tx, ty, tw, th),
             item,
             show_ring,
-            show_minmax,
+            show_minmax_all,
             input.theme,
         );
     }
@@ -307,33 +321,38 @@ fn paint_single_gauge(
 
     let pw = canvas.pixel_width() as f64;
     let ph = canvas.pixel_height() as f64;
-    let cx = pw / 2.0;
-    // Place center slightly below vertical midpoint so the 220° top-arch sits balanced.
-    let cy = ph * 0.62;
-    let max_r = (pw * 0.44).min(cy * 0.90).max(4.0);
+    let cx = (pw - 1.0) / 2.0;
+    // Place center so the symmetric 210° arch (195° down to -15°) sits balanced with level ends.
+    let cy = ph * 0.64;
+    let max_r = (pw * 0.45)
+        .min(cy * 0.90)
+        .min((ph - cy - 1.5) / 0.28)
+        .max(4.0);
 
-    // Angle sweep: 220° from 200° (bottom-left) clockwise over 90° (top) to -20° (bottom-right).
-    let start_deg = 200.0_f64;
-    let sweep_deg = 220.0_f64;
+    // Symmetric 210° sweep: 195° (bottom-left) clockwise over 90° (top) to -15° (bottom-right).
+    // Both endpoints share the exact same y-elevation `cy + r * sin(15°)`.
+    let start_deg = 195.0_f64;
+    let sweep_deg = 210.0_f64;
     let frac = item.value.map_or(0.0, |v| {
         ((v - item.min) / (item.max - item.min).max(1e-12)).clamp(0.0, 1.0)
     });
 
-    let steps = (max_r * 8.0).clamp(120.0, 480.0) as usize;
+    let steps = (max_r * 10.0).clamp(160.0, 600.0) as usize;
+    let has_ring = show_ring && max_r >= 11.0 && !item.config.thresholds.steps.is_empty();
     let ring_r = max_r;
-    let track_outer = if show_ring && max_r >= 10.0 {
-        max_r - 2.4
-    } else {
-        max_r
-    };
-    let track_thick = (max_r * 0.24).clamp(1.6, 4.5);
+    // Keep a clean >= 3.2px gap between the thin outer threshold ring and the value arc so
+    // the ring never bleeds into the left/right ends of the value arc in shared braille cells.
+    let track_outer = if has_ring { max_r - 3.4 } else { max_r };
+    let track_thick = (max_r * 0.14).clamp(1.6, 2.8);
     let track_inner = (track_outer - track_thick).max(2.0);
+    // Clamp both arc ends to the same horizontal baseline so left and right tips are perfectly level.
+    let end_y_limit = (cy + track_inner * 15.0_f64.to_radians().sin()).floor();
 
     let ridge_color = theme.ridge();
     let active_color = theme.adapt_rgb(item.accent_rgb);
 
-    // 1. Outer thin threshold ring
-    if show_ring && max_r >= 10.0 && !item.config.thresholds.steps.is_empty() {
+    // 1. Outer thin threshold ring (single-dot crisp rim)
+    if has_ring {
         for s in 0..=steps {
             let t = (s as f64) / (steps as f64);
             let v = item.min + t * (item.max - item.min);
@@ -347,14 +366,15 @@ fn paint_single_gauge(
             let rad = (start_deg - t * sweep_deg).to_radians();
             let px = (cx + ring_r * rad.cos()).round();
             let py = (cy - ring_r * rad.sin()).round();
-            if px >= 0.0 && py >= 0.0 {
+            if px >= 0.0 && py >= 0.0 && py <= end_y_limit + 1.0 {
                 canvas.set_dot(px as usize, py as usize, ring_color);
             }
         }
     }
 
-    // 2. Inner gauge track (thin centerline) + filled value arc (full bold thickness)
-    let radial_layers = (track_thick.ceil() as usize).clamp(2, 6);
+    // 2. Inner value arc: even thickness on filled segment, very light sparse centerline on unfilled
+    //    track so 64%, 78%, and 91% look unmistakably distinct even in mono!
+    let radial_layers = (track_thick.ceil() as usize).clamp(2, 4);
     let track_mid = (track_inner + track_outer) * 0.5;
     for s in 0..=steps {
         let t = (s as f64) / (steps as f64);
@@ -368,14 +388,14 @@ fn paint_single_gauge(
                 let r = track_inner + rf * (track_outer - track_inner);
                 let px = (cx + r * cos_a).round();
                 let py = (cy - r * sin_a).round();
-                if px >= 0.0 && py >= 0.0 {
+                if px >= 0.0 && py >= 0.0 && py <= end_y_limit {
                     canvas.set_dot(px as usize, py as usize, active_color);
                 }
             }
-        } else if s % 2 == 0 {
+        } else if s % 5 == 0 {
             let px = (cx + track_mid * cos_a).round();
             let py = (cy - track_mid * sin_a).round();
-            if px >= 0.0 && py >= 0.0 {
+            if px >= 0.0 && py >= 0.0 && py <= end_y_limit {
                 canvas.set_dot(px as usize, py as usize, ridge_color);
             }
         }
@@ -383,10 +403,11 @@ fn paint_single_gauge(
 
     canvas.paint(buf, arc_area, theme.ice(), theme.is_no_color());
 
-    // 3. Value centered inside the arc interior (never colliding with the outer rim)
-    let inner_cell_w = ((track_inner * 1.45) / 2.0).floor() as u16;
-    let inner_cell_h = ((track_inner * 0.95) / 4.0).floor().max(1.0) as u16;
-    let val_w = inner_cell_w.clamp(4, arc_area.width.saturating_sub(2));
+    // 3. Value centered inside the arc interior — sized generously to unlock Medium 3-row digits
+    //    when space permits without colliding with the arc dots.
+    let inner_cell_w = ((track_inner * 1.72) / 2.0).floor() as u16;
+    let inner_cell_h = ((track_inner * 1.05) / 4.0).floor().max(1.0) as u16;
+    let val_w = inner_cell_w.clamp(4, arc_area.width.saturating_sub(4).max(4));
     let val_h = inner_cell_h.clamp(1, arc_area.height.saturating_sub(2).max(1));
     let val_x = arc_area
         .x

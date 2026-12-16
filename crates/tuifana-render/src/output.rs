@@ -245,6 +245,12 @@ impl PanelRenderOutput {
         buffer_to_ansi(&self.buffer, color_mode)
     }
 
+    /// Render the exact cell buffer to a crisp, unretouched SVG document.
+    #[must_use]
+    pub fn to_svg(&self, theme: &Theme) -> String {
+        crate::svg::buffer_to_svg(&self.buffer, theme)
+    }
+
     /// Render a readable framed golden snapshot showing metadata, exact visual cell grid
     /// inside an outer inspection frame, and hit-region summary.
     #[must_use]

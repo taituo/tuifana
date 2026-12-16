@@ -8,12 +8,42 @@ use ratatui::style::{Color, Style};
 #[derive(Debug, Clone, Default)]
 struct BrailleCell {
     bits: u8,
-    fg: Option<Color>,
+    /// Distinct series foreground colors contributing dots to this cell (up to 4).
+    /// When multiple series share a cell, `paint` alternates color by column so no
+    /// series disappears behind another.
+    fg_colors: [Option<Color>; 4],
+    fg_count: u8,
     bg: Option<Color>,
-    /// Underlying subtle gridline or annotation glyph drawn only when `bits == 0` and `override_char` is None.
+    /// Underlying subtle gridline or annotation glyph drawn only when `bits == 0` and `overlay` is None.
     underlay: Option<(&'static str, Color)>,
     /// Foreground overlay glyph (e.g. crosshair or bar block) that renders cleanly with priority.
     overlay: Option<(&'static str, Color)>,
+}
+
+impl BrailleCell {
+    fn record_fg(&mut self, color: Color) {
+        let count = usize::from(self.fg_count);
+        for i in 0..count {
+            if self.fg_colors.get(i).copied().flatten() == Some(color) {
+                return;
+            }
+        }
+        if count < self.fg_colors.len()
+            && let Some(slot) = self.fg_colors.get_mut(count)
+        {
+            *slot = Some(color);
+            self.fg_count = self.fg_count.saturating_add(1);
+        }
+    }
+
+    fn pick_fg(&self, cx: usize) -> Option<Color> {
+        let count = usize::from(self.fg_count);
+        if count == 0 {
+            return None;
+        }
+        let idx = cx % count;
+        self.fg_colors.get(idx).copied().flatten()
+    }
 }
 
 /// 2x4 sub-pixel braille canvas backed by a flat cell grid.
@@ -72,7 +102,7 @@ impl BrailleCanvas {
         let bit = braille_bit(dx, dy);
         if let Some(cell) = self.cell_mut(cx, cy) {
             cell.bits |= bit;
-            cell.fg = Some(color);
+            cell.record_fg(color);
         }
     }
 
@@ -192,7 +222,7 @@ impl BrailleCanvas {
                         Style::default()
                     } else {
                         let mut s = Style::default().bg(bg);
-                        if let Some(fg) = cell.fg {
+                        if let Some(fg) = cell.pick_fg(cx) {
                             s = s.fg(fg);
                         }
                         s

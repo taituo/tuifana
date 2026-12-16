@@ -239,18 +239,38 @@ fn paint_horizontal(
     mode: DisplayMode,
     theme: &Theme,
 ) {
-    let spacing: u16 = if usize::from(body.height) > items.len() * 2 {
-        2
-    } else {
-        1
-    };
-    let max_rows = (usize::from(body.height) / usize::from(spacing)).max(1);
+    let max_rows = usize::from(body.height).max(1);
     let overflowed = items.len() > max_rows;
     let shown = if overflowed && max_rows >= 2 {
         max_rows - 1
     } else {
         items.len().min(max_rows)
     };
+    if shown == 0 {
+        return;
+    }
+
+    let usable_h = if overflowed {
+        body.height.saturating_sub(1)
+    } else {
+        body.height
+    };
+    let bar_h: u16 = if usize::from(usable_h) >= shown * 3 {
+        2
+    } else {
+        1
+    };
+    let gap_h: u16 =
+        if shown > 1 && usize::from(usable_h) >= shown * usize::from(bar_h) + (shown - 1) {
+            ((usable_h.saturating_sub((shown as u16).saturating_mul(bar_h))) / ((shown - 1) as u16))
+                .clamp(1, 2)
+        } else {
+            0
+        };
+    let used_h = (shown as u16)
+        .saturating_mul(bar_h)
+        .saturating_add(((shown.saturating_sub(1)) as u16).saturating_mul(gap_h));
+    let top_pad = usable_h.saturating_sub(used_h) / 2;
 
     let max_label_w = items
         .iter()
@@ -275,15 +295,21 @@ fn paint_horizontal(
         .saturating_sub(4);
 
     for (idx, item) in items.iter().take(shown).enumerate() {
-        let y = body.y.saturating_add((idx as u16).saturating_mul(spacing));
-        if y >= body.bottom() {
+        let y0 = body
+            .y
+            .saturating_add(top_pad)
+            .saturating_add((idx as u16).saturating_mul(bar_h.saturating_add(gap_h)));
+        if y0 >= body.bottom() {
             break;
         }
+        let text_y = y0
+            .saturating_add(bar_h / 2)
+            .min(body.bottom().saturating_sub(1));
 
         write_text(
             buf,
             body.x,
-            y,
+            text_y,
             max_label_w,
             &item.label,
             theme.panel_surface_style(),
@@ -298,13 +324,18 @@ fn paint_horizontal(
                 .bg(theme.ice())
                 .add_modifier(Modifier::BOLD)
         };
-        write_text_right(buf, body.right(), y, max_val_w, &val_text, val_style);
+        write_text_right(buf, body.right(), text_y, max_val_w, &val_text, val_style);
 
         if bar_w >= 2 {
             let frac = item.value.map_or(0.0, |v| {
                 ((v - item.min) / (item.max - item.min).max(1e-12)).clamp(0.0, 1.0)
             });
-            paint_horizontal_bar(buf, bar_x, y, bar_w, frac, item, mode, theme);
+            for dy in 0..bar_h {
+                let ry = y0.saturating_add(dy);
+                if ry < body.bottom() {
+                    paint_horizontal_bar(buf, bar_x, ry, bar_w, frac, item, mode, theme);
+                }
+            }
         }
     }
 
@@ -335,10 +366,15 @@ fn paint_horizontal_bar(
 ) {
     const EIGHTHS: [&str; 8] = ["▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"];
     let w = usize::from(width);
-    let track_style = theme.ridge_style();
+    let track_style = if theme.is_no_color() {
+        theme.ridge_style()
+    } else {
+        // Solid ridge track in color mode while keeping `░` symbol for plain text / mono readability.
+        Style::default().fg(theme.ridge()).bg(theme.ridge())
+    };
 
     if mode == DisplayMode::Lcd {
-        // Segmented LCD cells with crisp gaps (each segment = 2 cols: `▮ ` or `█ `).
+        // Segmented LCD cells with crisp gaps (each segment = 2 cols: `▮ ` or `▯ `).
         let segs = (w / 2).max(1);
         let lit_segs = (frac * (segs as f64)).round() as usize;
         for s in 0..segs {
@@ -355,7 +391,7 @@ fn paint_horizontal_bar(
                 };
                 set_cell(buf, sx, y, "▮", st);
             } else {
-                set_cell(buf, sx, y, "▯", track_style);
+                set_cell(buf, sx, y, "▯", theme.ridge_style());
             }
         }
         return;
@@ -370,10 +406,11 @@ fn paint_horizontal_bar(
             DisplayMode::Gradient => color_along_bar(col_t, item, theme),
             DisplayMode::Basic | DisplayMode::Lcd => item.accent_rgb,
         };
+        // Background matches `ridge` track so partial eighth-block cells close the notch cleanly.
         let fill_style = if theme.is_no_color() {
             Style::default().add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(theme.adapt_rgb(rgb)).bg(theme.ice())
+            Style::default().fg(theme.adapt_rgb(rgb)).bg(theme.ridge())
         };
 
         if total_e >= start_e + 8 {

@@ -552,7 +552,7 @@ pub fn demo_dashboard() -> Dashboard {
     };
     Dashboard {
         uid: "demo-overview".to_owned(),
-        title: "TUIFANA Demo — Polar Night Telemetry".to_owned(),
+        title: "Polar Night Telemetry".to_owned(),
         tags: vec!["demo".to_owned(), "kaamos".to_owned()],
         timezone: "utc".to_owned(),
         refresh: Some("5s".to_owned()),

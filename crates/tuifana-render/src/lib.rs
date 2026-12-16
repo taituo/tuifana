@@ -11,6 +11,7 @@ pub mod chrome;
 pub mod dashboard;
 pub mod output;
 pub mod panels;
+pub mod svg;
 pub mod text;
 pub mod theme;
 
@@ -21,6 +22,7 @@ pub use output::{
     GeoViewport, HitKind, HitRegion, PanelRenderInput, PanelRenderOutput, RenderContext, SizeClass,
     StreamMode, TableViewState, blit_buffer, buffer_to_ansi, buffer_to_plain_text,
 };
+pub use svg::buffer_to_svg;
 pub use theme::{ColorMode, Theme, ThemeName};
 
 /// Primary pure entry point: render one Grafana panel into a `ratatui::Buffer`

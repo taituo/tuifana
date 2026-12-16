@@ -185,14 +185,17 @@ pub fn render_dashboard(input: &DashboardRenderInput<'_>) -> DashboardRenderOutp
         };
     }
 
-    let show_bars = area.height >= 4;
-    let grid_top: u16 = if show_bars { 2 } else { 0 };
-    let bottom_bar_h: u16 = if show_bars { 1 } else { 0 };
+    let show_top = area.height >= 3;
+    let show_bottom = area.height >= 4 && !input.key_hints.is_empty();
+    let grid_top: u16 = if show_top { 2 } else { 0 };
+    let bottom_bar_h: u16 = u16::from(show_bottom);
     let grid_bottom = area.bottom().saturating_sub(bottom_bar_h);
     let grid_h = grid_bottom.saturating_sub(grid_top);
 
-    if show_bars {
+    if show_top {
         paint_top_bar(input, &mut buffer, &mut chrome_hits);
+    }
+    if show_bottom {
         paint_bottom_bar(input, &mut buffer, area.bottom().saturating_sub(1));
     }
 
