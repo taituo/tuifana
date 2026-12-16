@@ -1,5 +1,6 @@
 //! Panel visualization renderers and explicit fallback table renderer.
 
+pub mod gauge;
 pub mod row;
 pub mod stat;
 pub mod timeseries;
@@ -20,6 +21,7 @@ pub fn dispatch_panel(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
     match input.panel.panel_type {
         PanelType::Row => row::render_row(input),
         PanelType::Stat => stat::render_stat(input),
+        PanelType::Gauge => gauge::render_gauge(input),
         PanelType::Timeseries => timeseries::render_timeseries(input),
         _ => render_fallback_table(input),
     }

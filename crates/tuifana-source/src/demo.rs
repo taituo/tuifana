@@ -276,6 +276,72 @@ pub fn demo_stat_frames(range: TimeRange) -> Vec<DataFrame> {
     vec![df]
 }
 
+/// Build the demo multi-series `gauge` panel.
+#[must_use]
+pub fn demo_gauge_panel() -> Panel {
+    let mut panel = Panel::new(3, "Cluster Resource Pressure", PanelType::Gauge);
+    panel.grid_pos = GridPos {
+        x: 12,
+        y: 11,
+        w: 12,
+        h: 6,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:resource_pressure".to_owned()),
+        legend_format: None,
+        interval: Some("1m".to_owned()),
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:resource_pressure"}),
+    }];
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            unit: Some("percent".to_owned()),
+            decimals: Some(0),
+            min: Some(0.0),
+            max: Some(100.0),
+            thresholds: ThresholdsConfig {
+                mode: ThresholdMode::Absolute,
+                steps: vec![
+                    ThresholdStep {
+                        value: None,
+                        color: "green".to_owned(),
+                    },
+                    ThresholdStep {
+                        value: Some(70.0),
+                        color: "yellow".to_owned(),
+                    },
+                    ThresholdStep {
+                        value: Some(85.0),
+                        color: "red".to_owned(),
+                    },
+                ],
+            },
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
+    };
+    panel.options = json!({
+        "showThresholdMarkers": true,
+        "showThresholdLabels": true,
+        "reduceOptions": { "calcs": ["lastNotNull"] }
+    });
+    panel
+}
+
+/// Deterministic frames for the demo `gauge` panel (CPU 64%, Memory 78%, Disk 91%).
+#[must_use]
+pub fn demo_gauge_frames(range: TimeRange) -> Vec<DataFrame> {
+    let mut df = DataFrame::new("pressure");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::time("Time", vec![Some(range.to_ms)]));
+    df.fields.push(Field::number("CPU", vec![Some(64.0)]));
+    df.fields.push(Field::number("Memory", vec![Some(78.0)]));
+    df.fields.push(Field::number("Disk", vec![Some(91.0)]));
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -302,6 +368,7 @@ pub fn demo_dashboard() -> Dashboard {
             demo_row_panel(100, "Core Telemetry", 0),
             ts,
             demo_stat_panel(),
+            demo_gauge_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),
@@ -320,6 +387,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
     match expr {
         "demo:api_latency_ms" => demo_timeseries_frames(range),
         "demo:availability_pct" => demo_stat_frames(range),
+        "demo:resource_pressure" => demo_gauge_frames(range),
         _ => demo_timeseries_frames(range),
     }
 }
