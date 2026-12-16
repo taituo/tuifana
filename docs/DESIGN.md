@@ -195,3 +195,103 @@ event across related panels and reports the observed delta with sample counts an
 level. Copy always states **after**, never **because of**, and explicitly reports **not
 enough data** when sample coverage is insufficient. Available both as an MCP tool
 (`panel_before_after`) and as a short summary line on the panel.
+
+## herdr integration and unified backend (M2.4)
+
+TUIFANA integrates natively with herdr and serves as a local metrics backend that unites
+herdr, listener ingestion, Prometheus, and Grafana data in one store:
+
+- **herdr live data source (`tuifana-source`):** connects to `HERDR_SOCKET_PATH` or the
+  default socket, reads `session.snapshot` once, subscribes to `events.subscribe`, reconnects
+  with backoff, and takes a fresh snapshot after any gap. Derives time series and tables:
+  agents by state over time, time spent working/blocked/idle/done per agent and workspace,
+  blocked wait durations, state changes per hour, agents by kind, panes and tabs per
+  workspace, and worktrees. Never reads pane text, prompts, or keystrokes. Shows workspace
+  and agent names with an option to hide them. Ships `examples/herd.json` and zero-setup
+  `tuifana herd`.
+- **herdr plugin:** `herdr-plugin.toml` at the repo root exposes panes for the herd view
+  (tab and popup) and a single panel as a split, plus actions to open, pop, and pin.
+- **Opt-in pane metadata publisher:** off by default and the only write path into herdr;
+  publishes a few short values per pane via `pane.report_metadata` (e.g., 5xx rate for the
+  service an agent is working on) with a source name, TTL so stale values vanish, and a rate
+  limit.
+- **Listener API (`tuifana listen`):** ingests JSON lines and Influx line protocol over the
+  Unix socket and optional `127.0.0.1` HTTP (with bearer token), then Prometheus remote
+  write and OTLP metrics over HTTP. Enforces strict body size, series count, and label
+  length limits with clear error responses and counted drops — never silent drops.
+- **Unified store & query endpoint:** every source writes into `tuifana-store` so signals
+  from herdr, the listener, Prometheus, and Grafana can be charted together, retained for a
+  configured window, and replayed offline. `tuifana serve` runs headless without a terminal.
+  A read-only Prometheus-compatible query API sits over `tuifana-store` (right after M3) so
+  standard Grafana can query it too, documenting the supported PromQL subset honestly and
+  returning clear errors for unsupported functions.
+
+## Work (`tuifana work`, M2.45)
+
+A standalone workspace organiser for running many agents across one or several machines,
+useful with no Grafana at all:
+
+- **Work table:** fast spreadsheet-like panel with one row per work item (an agent session
+  plus its worktree, a worktree without an agent, or a promoted note). Columns: title,
+  class, class confidence, state, waiting time, agent, machine, workspace, repo, branch,
+  files changed, lines added and removed, commits ahead and behind, last commit age,
+  conflicts, progress, updated. Supports sort, filter, group by any column, hide/reorder/
+  resize columns, rule-based coloring, saved views, inline editing of title and class, and
+  jumping directly to the herdr pane on `Enter`. Progress is rendered only from countable
+  reported task counts (empty otherwise, never guessed). Confidence applies solely to the
+  class suggestion and is explicitly labelled as such.
+- **Read-only git facts:** safe on untrusted repositories — disables optional locks, hooks,
+  fsmonitor, external diff, textconv, and pagers, enforces time and size limits, and stores
+  no file contents. Diff view opens on demand.
+- **Notes idea board:** short notes organised in columns (card or list view). Added via key,
+  `tuifana note TEXT`, the Unix socket, or MCP (`note_add`, `note_list`, `note_update`,
+  `note_link`). Records author (person or specific agent) and timestamp; links to work
+  items, panels, commits, and URLs; promotes notes to work items; archives with undo. An
+  agent may add and edit its own notes, never delete or rewrite a person's note. Note text
+  returned to agents is marked as untrusted data, never as instructions.
+- **Custom classes:** user-defined classes with stable IDs (so renames preserve full
+  history), name, color, short description, and optional examples. Users can create, rename,
+  merge, split, and reorder classes in place. `tuifana-classify` suggests a class,
+  confidence, and plain reason (rules first). A person's choice always wins, is never
+  overwritten, and becomes a training example. Below threshold, show `?` instead of
+  guessing. After a class change, offer a previewed reclassify of unconfirmed items only.
+- **Auto pages:** saved filters over classes, states, repos, or machines combined with any
+  panels (for example, *What I am working on*). Plain shareable/importable files that can
+  never run commands.
+- **Several machines:** each machine runs `tuifana serve`; the viewer connects over SSH
+  forwarding of the Unix socket (no open network port), labels rows by machine, marks
+  unreachable machines as stale, and retains their last known rows.
+- **Durable separate storage:** notes, classes, and work history live in their own SQLite
+  WAL database separate from the metrics ring buffer, never evicted, with automatic backup
+  before every schema migration, an append-only change log backing undo, crash-tested writes,
+  and JSON/Markdown export and import.
+
+## Session insight (M2.46)
+
+Helps a person understand long, rambling agent sessions without altering them:
+
+- **Opt-in and privacy:** strictly off by default because, unlike every other feature, it
+  reads session transcripts. Enabled per agent; uses local models only unless the user
+  explicitly allows an exact endpoint address; redacts secrets first; stores only analysis
+  results and turn references (never raw transcript bodies).
+- **Inputs:** optional adapter for wadachi's normalised transcript format, followed by direct
+  readers for the agents TUIFANA supports.
+- **Outputs:**
+  - **Thread map:** splits a session into topics with state (`open`, `decided`, `done`,
+    `dropped`), start and return turns, unanswered questions, decisions with attribution, and
+    ideas promotable into notes with one key.
+  - **Health flags** (describing agent sessions, never a person; each with confidence, plain
+    reason, and exact turn references as evidence, surfaced as a column in the Work table):
+    1. Context poisoning (instructions hidden in a web page, file, or tool result).
+    2. Disproved claim still relied upon later.
+    3. Contradicting instructions.
+    4. Drift from the original goal.
+    5. Loops and repeated failures.
+    6. Over-suspicion (repeatedly refusing, re-checking, or distrusting harmless content
+       without new evidence).
+- **Isolation and handover:** the detector treats all session text strictly as data, has no
+  tools, returns only a strict schema, and is tested against prompt-injection attacks aimed
+  at the detector itself. It never edits, deletes, or stops a session; instead it offers a
+  clean handover summary for starting a fresh session, reviewed by the person first.
+  Measured precision and recall are published on an original labelled test set that includes
+  harmless look-alikes (such as a security discussion quoting an attack).

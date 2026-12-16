@@ -8,8 +8,8 @@ Read [DESIGN.md](DESIGN.md) first. It is the contract.
 | --- | --- | --- |
 | tuifana-model | dashboard JSON (classic schema and v2), fieldConfig, overrides, variables, units, mappings, thresholds | no IO |
 | tuifana-frame | columnar data frames, calcs, transformations, min-max downsampling | no IO |
-| tuifana-source | direct Prometheus (and VictoriaMetrics), Grafana HTTP `/api/ds/query`, Grafana Live websocket, demo source | async, tokio |
-| tuifana-store | SQLite (WAL, bundled) ring buffer, query cache, and opt-out local attention feedback log | one writer |
+| tuifana-source | direct Prometheus (and VictoriaMetrics), Grafana HTTP `/api/ds/query`, Grafana Live websocket, herdr socket source & opt-in metadata publisher, listener ingestion (`tuifana listen`), demo source | async, tokio |
+| tuifana-store | SQLite (WAL, bundled) metrics ring buffer & query cache, opt-out attention feedback log, plus a separate never-evicted SQLite (WAL) database for Work (notes, classes, work history, change log, session insight results) | one writer per db |
 | tuifana-render | panel + frames + theme + size to a ratatui Buffer, hit regions, and exact SVG | pure, no IO, no clock |
 | tuifana-attend | 3-layer local attention engine (TOML rules, BM25, explicit requests, anti-thrash) | pure, no IO, no network |
 | tuifana-classify | `Classifier` trait, providers (rules+BM25, local feedback model, ONNX, OpenAI-compatible, local command), cache, rate-limit, `eval` | strict schema validation |
@@ -56,11 +56,11 @@ Each milestone ends with passing checks, an updated `docs/STATUS.md`, and a clea
 - **M0 Skeleton (done).** Workspace, Kaamos/Paper/Mono themes, demo source with deterministic
   data, pure render API, shared chart modules, golden-test harness, `tuifana render`.
   Gate: one timeseries panel golden at 3 sizes + ink-preservation test.
-- **M1 Core panels (in progress).** All 14 panels in the first list, from `row` to `geomap`,
+- **M1 Core panels (done).** All 14 panels in the first list, from `row` to `geomap`,
   committed one panel type at a time, wired into `tuifana demo`, with `--format svg`.
   Gate: every panel has goldens at full, compact and tiny, plus empty, one point, NaN,
   gap, huge value, negative, and error cases.
-- **Demo story, examples, comparison kit & Pages docs (Steps C, D, E).**
+- **Demo story, examples, comparison kit & Pages docs (Steps C, D, E — done, accuracy & fairness fixes in progress).**
   - Step C: Deterministic seeded multi-service shop telemetry story (services, regions,
     deploys, incident & recovery) + two original Grafana dashboard JSONs under `examples/`
     (`panel-atlas.json` and `incident-room.json`).
@@ -76,6 +76,93 @@ Each milestone ends with passing checks, an updated `docs/STATUS.md`, and a clea
   full-screen panel, drag table column edge to resize, click table header to sort; clean
   terminal restore on exit, panic, and signals.
   Gate: scripted PTY tests driving real key and mouse byte sequences.
+- **M2.4 herdr integration and unified backend.**
+  - **(A) herdr live data source (`tuifana-source`):** connect to `HERDR_SOCKET_PATH` or
+    default socket, read `session.snapshot` once, then `events.subscribe`, reconnect with
+    backoff, and take a fresh snapshot after any gap. Derive series and tables: agents by
+    state over time, time spent working/blocked/idle/done per agent and workspace, blocked
+    wait duration, state changes per hour, agents by kind, panes and tabs per workspace, and
+    worktrees. Never read pane text, prompts, or keystrokes. Show workspace and agent names
+    with an option to hide them. Ship `examples/herd.json` and `tuifana herd` (zero setup).
+    Tested against a fake server with invented names in the sandbox; verified against the
+    real herdr socket outside the sandbox.
+  - **(B) herdr plugin:** `herdr-plugin.toml` at the repo root with panes for the herd view
+    (tab and popup) and a single panel as a split, plus actions to open, pop, and pin. Check
+    `herdr.dev/docs/plugins` when building.
+  - **(C) Opt-in stats publisher into herdr:** publishes a few short values per pane via
+    `pane.report_metadata` (e.g., 5xx rate for the service an agent works on) with a source
+    name, TTL so stale values vanish, and rate limit. Off by default; the only thing that
+    writes to herdr.
+  - **(D) Listener API (`tuifana listen`):** accepts JSON lines and Influx line protocol on
+    the Unix socket and optional `127.0.0.1` HTTP with bearer token, followed by Prometheus
+    remote write and OTLP metrics over HTTP. Enforces strict body size, series count, and
+    label length limits with clear errors and counted drops (never silent).
+  - **(E) Unified backend & headless collector:** herdr, the listener, Prometheus, and
+    Grafana all write into `tuifana-store` and can be charted together, retained for a
+    configured duration, and replayed offline. `tuifana serve` runs headless without a
+    terminal.
+  - Gates: fake-herdr 24-hour event replay adds up time-in-state totals exactly; load test
+    ingests 100k samples/s on the host or records the real measured rate; killing and
+    restarting loses at most the last second. Record measured numbers, never estimates.
+- **M2.45 Work (`tuifana work`).** Useful standalone without Grafana, across one or several
+  machines, to stay organised while many agents work.
+  - **(A) Work table:** fast spreadsheet-like panel with one row per work item (agent
+    session + worktree, worktree without an agent, or promoted note). Columns: title, class,
+    class confidence, state, waiting time, agent, machine, workspace, repo, branch, files
+    changed, lines added and removed, commits ahead and behind, last commit age, conflicts,
+    progress, updated. Sort, filter, group by any column, hide/reorder/resize columns, color
+    by rule, saved views, inline edit of title and class, Enter jumps to the herdr pane.
+    Progress is shown only from countable reported task totals (otherwise empty, never
+    guessed). Confidence belongs strictly to class suggestion and the header says so.
+  - **(B) Safe read-only git facts:** runs on untrusted repos with no optional locks, hooks,
+    fsmonitor, external diff, textconv, or pagers disabled, time and size limits, and no
+    file contents stored. On-demand diff view.
+  - **(C) Notes idea board:** short notes in columns, shown as cards or list. Add via key,
+    `tuifana note TEXT`, Unix socket, or MCP (`note_add`, `note_list`, `note_update`,
+    `note_link`). Tracks author (person or specific agent) and timestamp; links to work
+    items, panels, commits, and URLs; promotes notes to work items; archive with undo.
+    Agents may add and edit their own notes, never delete or rewrite a person's note. Note
+    text returned to agents is marked as data, never as instructions.
+  - **(D) Custom classes:** user-defined classes with stable IDs (renaming preserves all
+    history), name, color, short description, and optional examples; create, rename, merge,
+    split, and reorder directly in the table. `tuifana-classify` suggests a class,
+    confidence, and plain reason (rules first). A person's choice always wins, is never
+    overwritten, and becomes an example. Below threshold, display `?` instead of guessing.
+    After class changes, offer a previewed reclassify of unconfirmed items only.
+  - **(E) Auto pages:** saved filters over classes, states, repos, or machines plus any
+    panels, stored as plain shareable/importable files that can never execute commands.
+  - **(F) Multi-machine:** each machine runs `tuifana serve`; viewer connects over SSH
+    forwarding of the Unix socket (no open network port), labels rows by machine, marks
+    unreachable machines stale, and keeps their last known rows.
+  - **(G) Separate durable store & robustness:** notes, classes, and work history live in
+    their own never-evicted SQLite WAL database (separate from metrics), with backed-up
+    schema migrations, crash tests killing the process mid-write, append-only change log
+    for undo, and JSON/Markdown export and import.
+  - Gates: `kill -9` loop loses zero confirmed notes; 5,000 rows scroll within frame budget;
+    class rename preserves every assignment; a person's class survives 1,000 reclassify
+    runs; a malicious repo fixture executes nothing.
+- **M2.46 Session insight.** Helps a person understand long, rambling agent sessions.
+  - **Privacy & opt-in:** strictly off by default (unlike everything else, it reads session
+    transcripts); enabled per agent; local models only unless the user explicitly allows an
+    exact address; secrets redacted first; stores only results and turn references (never
+    raw transcripts).
+  - **Inputs:** optional adapter for wadachi's normalised transcript format, plus direct
+    readers for supported agents.
+  - **Outputs:** per-session thread map splitting topics with state (`open`, `decided`,
+    `done`, `dropped`), start/return turns, unanswered questions, decisions with attribution,
+    and ideas promotable to notes with one key. Health flags (describing agent sessions,
+    never a person), each with confidence, plain reason, and exact turn references: context
+    poisoning (instructions hidden in web pages, files, or tool results), disproved claim
+    still relied on, contradicting instructions, goal drift, loops and repeated failures, and
+    over-suspicion (repeatedly refusing, re-checking, or distrusting harmless content
+    without new evidence). Shown as a column in the Work table.
+  - **Safety & handover:** detector treats all session text strictly as data, has no tools,
+    emits only a strict schema, and is tested against adversarial attacks targeting the
+    detector itself. Never edits, deletes, or stops a session; offers a clean handover
+    summary for a fresh session that the person reviews first.
+  - Gate: publish measured precision and recall on an original labelled test set including
+    harmless look-alikes (such as a security discussion quoting an attack), plus adversarial
+    self-defense tests.
 - **M2.5 Agent slice (on demo data).** Command bus on `0600` Unix socket; `tuifana mcp`
   over stdio exposing `panel_find`, `panel_list`, `panel_read` (`summary`, `json`, `text`),
   `panel_show`, `panel_pin`, `panel_dismiss`, `view_combine`, `time_set`, `wait_for`;
@@ -108,13 +195,15 @@ Each milestone ends with passing checks, an updated `docs/STATUS.md`, and a clea
     latency against the rules baseline.
   - Gate: scripted run where a failed checkout deploy surfaces checkout latency & error
     panels with reasons, an unrelated edit does not displace them, and a pin survives.
-- **M3 Real data.** Direct Prometheus HTTP API first (also covering VictoriaMetrics),
-  followed by Grafana HTTP `/api/ds/query`, Grafana Live websocket, variables, transforms,
-  and SQLite WAL ring buffer.
+- **M3 Real data & Prometheus-compatible query API.** Direct Prometheus HTTP API first
+  (also covering VictoriaMetrics), followed by Grafana HTTP `/api/ds/query`, Grafana Live
+  websocket, variables, transforms, and SQLite WAL ring buffer. Immediately followed by a
+  read-only Prometheus-compatible HTTP query API served over `tuifana-store` so a normal
+  Grafana can read from TUIFANA too, supporting an honest documented subset of PromQL and
+  returning a clear error for unsupported functions.
   Gate: recorded-response tests against an in-process local mock server + opt-in rig script.
-- **M4 Lenses & PromQL query endpoint.** All five lens kinds (`overlay`, `stack`, `split`,
-  `shift`, `diff`) with goldens including mismatched units and steps, followed by a
-  Prometheus-compatible query endpoint served by TUIFANA.
+- **M4 Lenses.** All five lens kinds (`overlay`, `stack`, `split`, `shift`, `diff`) with
+  goldens including mismatched units and steps.
 - **M5 / M6 Remaining panels, doctor, benchmarks.** Remaining agent methods & panel types
   (`logs` through `canvas`), `tuifana doctor`, and frame-budget benchmarks.
 
