@@ -772,6 +772,77 @@ pub fn demo_piechart_frames() -> Vec<DataFrame> {
     vec![df]
 }
 
+/// Build the demo `barchart` panel (grouped HTTP status breakdown by service).
+#[must_use]
+pub fn demo_barchart_panel() -> Panel {
+    let mut panel = Panel::new(9, "Requests by Service & Status", PanelType::BarChart);
+    panel.grid_pos = GridPos {
+        x: 12,
+        y: 32,
+        w: 12,
+        h: 8,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:requests_by_service".to_owned()),
+        legend_format: None,
+        interval: None,
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:requests_by_service"}),
+    }];
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            unit: Some("reqps".to_owned()),
+            decimals: Some(0),
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
+    };
+    panel.options = json!({
+        "orientation": "vertical",
+        "stacking": "normal",
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" }
+    });
+    panel
+}
+
+/// Deterministic frames for `barchart` (5 services x 3 status buckets).
+#[must_use]
+pub fn demo_barchart_frames() -> Vec<DataFrame> {
+    let mut df = DataFrame::new("req_by_service");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::string(
+        "Service",
+        vec![
+            Some("api".to_owned()),
+            Some("checkout".to_owned()),
+            Some("search".to_owned()),
+            Some("auth".to_owned()),
+            Some("billing".to_owned()),
+        ],
+    ));
+    df.fields.push(Field::number(
+        "2xx",
+        vec![
+            Some(840.0),
+            Some(620.0),
+            Some(710.0),
+            Some(490.0),
+            Some(280.0),
+        ],
+    ));
+    df.fields.push(Field::number(
+        "4xx",
+        vec![Some(95.0), Some(110.0), Some(65.0), Some(80.0), Some(30.0)],
+    ));
+    df.fields.push(Field::number(
+        "5xx",
+        vec![Some(25.0), Some(140.0), Some(18.0), Some(12.0), Some(5.0)],
+    ));
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -805,6 +876,7 @@ pub fn demo_dashboard() -> Dashboard {
             demo_status_history_panel(),
             demo_table_panel(),
             demo_piechart_panel(),
+            demo_barchart_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),
@@ -829,6 +901,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
         "demo:probe_history" => demo_status_history_frames(range),
         "demo:service_slo_table" => demo_table_frames(),
         "demo:region_traffic" => demo_piechart_frames(),
+        "demo:requests_by_service" => demo_barchart_frames(),
         _ => demo_timeseries_frames(range),
     }
 }
