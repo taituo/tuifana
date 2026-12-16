@@ -1,0 +1,17 @@
+# text_gap (56x14, class=full)
+┌────────────────────────────────────────────────────────┐
+│  On-Call Runbook Notes                     ○ demo  now │
+│  Incident Playbook                                     │
+│                                                        │
+│  Checkout Latency Spike                                │
+│  • Inspect api-gateway spike past 120 ms.              │
+│  • Check postgres-primary gap at 11:30 UTC.            │
+│  • Verify deploy v2.14.0 rollout annotations.          │
+│                                                        │
+│  ▎ Read-only viewer: TUIFANA never mutates Grafana.    │
+│                                                        │
+│                                                        │
+│                                                        │
+│                                                        │
+│                                                        │
+└────────────────────────────────────────────────────────┘

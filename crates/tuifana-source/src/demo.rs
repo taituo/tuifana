@@ -843,6 +843,23 @@ pub fn demo_barchart_frames() -> Vec<DataFrame> {
     vec![df]
 }
 
+/// Build the demo `text` panel (markdown runbook notes).
+#[must_use]
+pub fn demo_text_panel() -> Panel {
+    let mut panel = Panel::new(10, "On-Call Runbook Notes", PanelType::Text);
+    panel.grid_pos = GridPos {
+        x: 0,
+        y: 41,
+        w: 8,
+        h: 8,
+    };
+    panel.options = json!({
+        "mode": "markdown",
+        "content": "# Incident Playbook\n\n## Checkout Latency Spike\n- Inspect **api-gateway** spike past `120 ms`.\n- Check `postgres-primary` gap at **11:30 UTC**.\n- Verify deploy `v2.14.0` rollout annotations.\n\n> Read-only viewer: TUIFANA never mutates Grafana."
+    });
+    panel
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -877,6 +894,8 @@ pub fn demo_dashboard() -> Dashboard {
             demo_table_panel(),
             demo_piechart_panel(),
             demo_barchart_panel(),
+            demo_row_panel(102, "Runbooks, Distributions & Geo", 40),
+            demo_text_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),

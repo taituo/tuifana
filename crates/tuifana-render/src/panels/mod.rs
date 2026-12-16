@@ -7,6 +7,7 @@ pub mod piechart;
 pub mod row;
 pub mod stat;
 pub mod table;
+pub mod text_panel;
 pub mod timeline;
 pub mod timeseries;
 
@@ -33,6 +34,7 @@ pub fn dispatch_panel(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
         PanelType::Table => table::render_table(input),
         PanelType::PieChart => piechart::render_piechart(input),
         PanelType::BarChart => barchart::render_barchart(input),
+        PanelType::Text => text_panel::render_text(input),
         PanelType::Timeseries => timeseries::render_timeseries(input),
         _ => render_fallback_table(input),
     }
