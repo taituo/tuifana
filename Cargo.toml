@@ -5,6 +5,7 @@ members = [
     "crates/tuifana-frame",
     "crates/tuifana-source",
     "crates/tuifana-store",
+    "crates/tuifana-classify",
     "crates/tuifana-render",
     "crates/tuifana-core",
     "crates/tuifana-agent",
@@ -39,6 +40,7 @@ tuifana-model = { path = "crates/tuifana-model" }
 tuifana-frame = { path = "crates/tuifana-frame" }
 tuifana-source = { path = "crates/tuifana-source" }
 tuifana-store = { path = "crates/tuifana-store" }
+tuifana-classify = { path = "crates/tuifana-classify" }
 tuifana-render = { path = "crates/tuifana-render" }
 tuifana-core = { path = "crates/tuifana-core" }
 tuifana-agent = { path = "crates/tuifana-agent" }

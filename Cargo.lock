@@ -944,6 +944,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tuifana-classify"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "tuifana-core"
 version = "0.1.0"
 dependencies = [
