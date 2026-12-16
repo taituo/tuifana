@@ -744,9 +744,18 @@ fn ingest_herdr_snapshot_into_work_store(
         });
         let git = dir_candidate.and_then(&mut inspect_cached);
 
+        let ws_label = ws
+            .map(|w| {
+                if w.label.is_empty() {
+                    w.workspace_id.as_str()
+                } else {
+                    w.label.as_str()
+                }
+            })
+            .unwrap_or(agent.workspace_id.as_str());
         let mut item = WorkItem::new(
             format!("herdr:{}", agent.pane_id),
-            agent.display_label(),
+            agent.display_label_in_workspace(Some(ws_label)),
             now_ms,
         );
         item.kind = WorkItemKind::AgentWorktree;

@@ -242,22 +242,33 @@ pub struct AgentInfo {
 }
 
 impl AgentInfo {
-    /// Best human-readable title/name for this agent pane (never panics, skips empties).
+    /// Best human-readable label for this agent pane:
+    /// uses explicit `title` or `name` if set; otherwise uses `agent_kind (workspace_label)`
+    /// rather than raw terminal title noise.
     #[must_use]
-    pub fn display_label(&self) -> String {
-        for cand in [
-            self.title.as_deref(),
-            self.name.as_deref(),
-            self.terminal_title_stripped.as_deref(),
-            self.terminal_title.as_deref(),
-        ] {
+    pub fn display_label_in_workspace(&self, workspace_label: Option<&str>) -> String {
+        for cand in [self.title.as_deref(), self.name.as_deref()] {
             if let Some(s) = cand
                 && !s.trim().is_empty()
             {
                 return s.trim().to_owned();
             }
         }
-        self.pane_id.clone()
+        let ws = workspace_label
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(self.workspace_id.as_str());
+        if let Some(kind) = self.agent_kind() {
+            format!("{kind} ({ws})")
+        } else {
+            format!("{} ({ws})", self.pane_id)
+        }
+    }
+
+    /// Best human-readable label when workspace label is not available.
+    #[must_use]
+    pub fn display_label(&self) -> String {
+        self.display_label_in_workspace(None)
     }
 
     /// Best agent kind label (`display_agent` then `agent`).
@@ -371,6 +382,9 @@ struct TrackedPane {
     label: String,
     status: AgentStatus,
     status_since_ms: i64,
+    /// True only when we witnessed the transition into `status`; false when already in `status`
+    /// on the initial snapshot (so blocked wait time is a lower bound `>X`).
+    status_known_since_exact: bool,
     last_accounted_ms: i64,
     durations: StateDurations,
     timeline: Vec<(i64, AgentStatus)>,
@@ -563,18 +577,16 @@ impl HerdrStateTracker {
         self.register_alias(&p.workspace_id, Some(&p.pane_id));
         let kind = p.display_agent.clone().or_else(|| p.agent.clone());
         let status = p.agent_status.unwrap_or(AgentStatus::Unknown);
+        let ws_lbl = self.display_workspace_ref(&p.workspace_id);
         let label = p
             .title
             .clone()
             .filter(|s| !s.trim().is_empty())
             .or_else(|| p.label.clone().filter(|s| !s.trim().is_empty()))
-            .or_else(|| {
-                p.terminal_title_stripped
-                    .clone()
-                    .filter(|s| !s.trim().is_empty())
-            })
-            .or_else(|| p.terminal_title.clone().filter(|s| !s.trim().is_empty()))
-            .unwrap_or_else(|| p.pane_id.clone());
+            .unwrap_or_else(|| match &kind {
+                Some(k) => format!("{k} ({ws_lbl})"),
+                None => p.pane_id.clone(),
+            });
 
         self.upsert_tracked(&p.pane_id, &p.workspace_id, kind, label, status, at_ms);
     }
@@ -582,7 +594,8 @@ impl HerdrStateTracker {
     fn upsert_agent(&mut self, a: &AgentInfo, at_ms: i64) {
         self.register_alias(&a.workspace_id, Some(&a.pane_id));
         let kind = a.agent_kind();
-        let label = a.display_label();
+        let ws_lbl = self.display_workspace_ref(&a.workspace_id);
+        let label = a.display_label_in_workspace(Some(&ws_lbl));
         self.upsert_tracked(
             &a.pane_id,
             &a.workspace_id,
@@ -613,6 +626,7 @@ impl HerdrStateTracker {
             if existing.status != status {
                 existing.status = status;
                 existing.status_since_ms = at_ms;
+                existing.status_known_since_exact = true;
                 existing.timeline.push((at_ms, status));
                 self.transition_times_ms.push(at_ms);
             }
@@ -631,6 +645,7 @@ impl HerdrStateTracker {
                     label,
                     status,
                     status_since_ms: at_ms,
+                    status_known_since_exact: false,
                     last_accounted_ms: at_ms,
                     durations: StateDurations::default(),
                     timeline,
@@ -746,6 +761,7 @@ impl HerdrStateTracker {
                             label: pid.to_owned(),
                             status,
                             status_since_ms: at_ms,
+                            status_known_since_exact: true,
                             last_accounted_ms: at_ms,
                             durations: StateDurations::default(),
                             timeline: vec![(at_ms, status)],
@@ -792,6 +808,7 @@ impl HerdrStateTracker {
                         if pane.status != new_status {
                             pane.status = new_status;
                             pane.status_since_ms = at_ms;
+                            pane.status_known_since_exact = true;
                             pane.timeline.push((at_ms, new_status));
                             self.transition_times_ms.push(at_ms);
                         }
@@ -806,6 +823,7 @@ impl HerdrStateTracker {
                                 label: title.unwrap_or_else(|| pid.to_owned()),
                                 status: new_status,
                                 status_since_ms: at_ms,
+                                status_known_since_exact: true,
                                 last_accounted_ms: at_ms,
                                 durations: StateDurations::default(),
                                 timeline: vec![(at_ms, new_status)],
@@ -1054,7 +1072,26 @@ impl HerdrStateTracker {
         blocked_panes.sort_by(|a, b| b.1.total_cmp(&a.1));
         for (p, wait_s) in blocked_panes {
             let name = self.display_pane_ref(p);
-            df.fields.push(Field::number(name, vec![Some(wait_s)]));
+            let mut field = Field::number(name, vec![Some(wait_s)]);
+            // If this agent was ALREADY blocked before we connected, we only know a lower bound
+            // (time since first seen) — format it explicitly as `>0 s`, `>2 m`, etc.
+            if !p.status_known_since_exact {
+                let formatted = tuifana_model::format_value(wait_s, Some("s"), None).text;
+                let mut fcfg = tuifana_model::FieldConfig::default();
+                fcfg.mappings.push(tuifana_model::ValueMapping::Range {
+                    options: tuifana_model::RangeMappingOptions {
+                        from: Some(0.0),
+                        to: Some(f64::MAX),
+                        result: tuifana_model::MappingResult {
+                            text: Some(format!(">{formatted}")),
+                            color: None,
+                            index: None,
+                        },
+                    },
+                });
+                field.config = Some(fcfg);
+            }
+            df.fields.push(field);
         }
         if df.fields.is_empty() {
             return Vec::new();
@@ -1139,15 +1176,20 @@ impl HerdrStateTracker {
         if self.workspaces.is_empty() {
             return Vec::new();
         }
-        let mut ws_col = Vec::new();
-        let mut tabs_col = Vec::new();
-        let mut panes_col = Vec::new();
-        let mut work_col = Vec::new();
-        let mut blocked_col = Vec::new();
-        let mut branch_col = Vec::new();
 
+        struct WsRow {
+            name: String,
+            tabs: u32,
+            panes: u32,
+            agents: u32,
+            working: u32,
+            blocked: u32,
+            branch: String,
+        }
+
+        let mut rows: Vec<WsRow> = Vec::with_capacity(self.workspaces.len());
         for (ws_id, ws) in &self.workspaces {
-            ws_col.push(Some(self.display_workspace_ref(ws_id)));
+            let name = self.display_workspace_ref(ws_id);
             let tabs = self
                 .tabs_by_ws
                 .get(ws_id)
@@ -1157,39 +1199,79 @@ impl HerdrStateTracker {
                 .values()
                 .filter(|p| &p.workspace_id == ws_id)
                 .collect();
-            let pcount = if ws_panes.is_empty() {
+            let panes = if ws_panes.is_empty() {
                 ws.pane_count
             } else {
                 ws_panes.len() as u32
             };
-            let w_cnt = ws_panes
+            let agents = ws_panes
+                .iter()
+                .filter(|p| p.agent_kind.is_some() || p.status != AgentStatus::Unknown)
+                .count() as u32;
+            let working = ws_panes
                 .iter()
                 .filter(|p| p.status == AgentStatus::Working)
-                .count() as f64;
-            let b_cnt = ws_panes
+                .count() as u32;
+            let blocked = ws_panes
                 .iter()
                 .filter(|p| p.status == AgentStatus::Blocked)
-                .count() as f64;
+                .count() as u32;
             let branch = ws
                 .worktree
                 .as_ref()
                 .and_then(|wt| wt.branch.clone())
                 .unwrap_or_else(|| "—".to_owned());
 
-            tabs_col.push(Some(f64::from(tabs)));
-            panes_col.push(Some(f64::from(pcount)));
-            work_col.push(Some(w_cnt));
-            blocked_col.push(Some(b_cnt));
-            branch_col.push(Some(branch));
+            rows.push(WsRow {
+                name,
+                tabs,
+                panes,
+                agents,
+                working,
+                blocked,
+                branch,
+            });
         }
 
+        // Put workspaces with active/blocked agents FIRST instead of sorting zeros alphabetically.
+        rows.sort_by(|a, b| {
+            b.blocked
+                .cmp(&a.blocked)
+                .then_with(|| b.agents.cmp(&a.agents))
+                .then_with(|| b.working.cmp(&a.working))
+                .then_with(|| b.panes.cmp(&a.panes))
+                .then_with(|| a.name.cmp(&b.name))
+        });
+
         let mut df = DataFrame::new("workspaces");
-        df.fields.push(Field::string("Workspace", ws_col));
-        df.fields.push(Field::number("Tabs", tabs_col));
-        df.fields.push(Field::number("Panes", panes_col));
-        df.fields.push(Field::number("Working", work_col));
-        df.fields.push(Field::number("Blocked", blocked_col));
-        df.fields.push(Field::string("Branch", branch_col));
+        df.fields.push(Field::string(
+            "Workspace",
+            rows.iter().map(|r| Some(r.name.clone())).collect(),
+        ));
+        df.fields.push(Field::number(
+            "Agents",
+            rows.iter().map(|r| Some(f64::from(r.agents))).collect(),
+        ));
+        df.fields.push(Field::number(
+            "Work",
+            rows.iter().map(|r| Some(f64::from(r.working))).collect(),
+        ));
+        df.fields.push(Field::number(
+            "Blocked",
+            rows.iter().map(|r| Some(f64::from(r.blocked))).collect(),
+        ));
+        df.fields.push(Field::number(
+            "Tabs",
+            rows.iter().map(|r| Some(f64::from(r.tabs))).collect(),
+        ));
+        df.fields.push(Field::number(
+            "Panes",
+            rows.iter().map(|r| Some(f64::from(r.panes))).collect(),
+        ));
+        df.fields.push(Field::string(
+            "Branch",
+            rows.iter().map(|r| Some(r.branch.clone())).collect(),
+        ));
         vec![df]
     }
 
@@ -1373,32 +1455,22 @@ pub async fn fetch_herdr_snapshot(socket_path: &Path) -> Result<SessionSnapshot,
     parse_snapshot_response(&line)
 }
 
-/// Connect to herdr, verify BOTH a valid `session.snapshot` AND an accepted `events.subscribe`
-/// handshake (`{type: "subscription_started"}`).
+/// Connect to herdr, verify BOTH a valid `session.snapshot` (on its own connection, since real
+/// herdr closes request/response connections after one answer) AND an accepted `events.subscribe`
+/// handshake (`{type: "subscription_started"}`) on a separate connection.
 ///
 /// Only when this returns `Ok(snapshot)` may `tuifana herd` display `live`.
 #[cfg(unix)]
 pub async fn fetch_verified_herdr_session(
     socket_path: &Path,
 ) -> Result<SessionSnapshot, HerdrError> {
-    if !socket_path.exists() {
-        return Err(HerdrError::SocketNotFound(
-            socket_path.display().to_string(),
-        ));
-    }
+    // 1. Open dedicated connection for session.snapshot (real herdr closes after answering).
+    let snap = fetch_herdr_snapshot(socket_path).await?;
+
+    // 2. Open a SEPARATE connection for events.subscribe and verify subscription_started.
     let stream = UnixStream::connect(socket_path).await?;
     let (reader, mut writer) = stream.into_split();
     let mut lines = BufReader::new(reader).lines();
-
-    let snap_req = json!({"id": "snap-1", "method": "session.snapshot", "params": {}});
-    writer.write_all(format!("{snap_req}\n").as_bytes()).await?;
-    writer.flush().await?;
-    let Some(snap_line) = lines.next_line().await? else {
-        return Err(HerdrError::Protocol(
-            "herdr closed connection before session.snapshot response".to_owned(),
-        ));
-    };
-    let snap = parse_snapshot_response(&snap_line)?;
 
     let pane_ids = snap.all_pane_ids();
     let sub_req = json!({
@@ -1418,9 +1490,9 @@ pub async fn fetch_verified_herdr_session(
     Ok(snap)
 }
 
-/// Connect to herdr, take `session.snapshot`, subscribe to `events.subscribe` (per-pane),
-/// renew subscriptions whenever panes appear or close, reconnect with exponential backoff
-/// on disconnect, and take a fresh snapshot after every gap.
+/// Connect to herdr, take `session.snapshot` on one connection, subscribe to `events.subscribe`
+/// (per-pane) on a SEPARATE connection, renew subscriptions whenever panes appear or close,
+/// reconnect with exponential backoff on disconnect, and take a fresh snapshot after every gap.
 /// Streams derived unified `IngestSample` batches into `sample_tx` until `shutdown` is set.
 #[cfg(unix)]
 pub async fn stream_herdr_to_channel(
@@ -1434,6 +1506,15 @@ pub async fn stream_herdr_to_channel(
     let mut req_seq: u64 = 1;
 
     while !shutdown.load(Ordering::Relaxed) {
+        // 1. Dedicated one-shot connection for session.snapshot (real herdr closes after reply).
+        let Ok(snap) = fetch_herdr_snapshot(&socket_path).await else {
+            tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+            backoff_ms = (backoff_ms.saturating_mul(2)).min(5_000);
+            continue;
+        };
+        let pane_ids = snap.all_pane_ids();
+
+        // 2. Separate connection for events.subscribe (structural + per-pane status only).
         let Ok(stream) = UnixStream::connect(&socket_path).await else {
             tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
             backoff_ms = (backoff_ms.saturating_mul(2)).min(5_000);
@@ -1444,30 +1525,6 @@ pub async fn stream_herdr_to_channel(
         let (reader, mut writer) = stream.into_split();
         let mut lines = BufReader::new(reader).lines();
 
-        // 1. Always take a fresh session.snapshot on initial connect AND after any gap/renewal.
-        let snap_id = format!("req-{req_seq}");
-        req_seq += 1;
-        let snap_req = json!({"id": snap_id, "method": "session.snapshot", "params": {}});
-        if writer
-            .write_all(format!("{snap_req}\n").as_bytes())
-            .await
-            .is_err()
-        {
-            continue;
-        }
-        let Ok(Some(snap_line)) = lines.next_line().await else {
-            continue;
-        };
-        let Ok(snap) = parse_snapshot_response(&snap_line) else {
-            tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
-            backoff_ms = (backoff_ms.saturating_mul(2)).min(5_000);
-            continue;
-        };
-
-        let pane_ids = snap.all_pane_ids();
-
-        // 2. Subscribe to structural & per-pane agent-status events only (never pane text),
-        //    and require explicit {type: "subscription_started"} before considering session live.
         let sub_id = format!("req-{req_seq}");
         req_seq += 1;
         let sub_req = json!({
@@ -1480,6 +1537,9 @@ pub async fn stream_herdr_to_channel(
             .await
             .is_err()
         {
+            continue;
+        }
+        if writer.flush().await.is_err() {
             continue;
         }
         let Ok(Some(sub_line)) = lines.next_line().await else {
@@ -2015,15 +2075,6 @@ mod tests {
         let listener = UnixListener::bind(&sock_path).expect("bind fake herdr");
 
         let server = tokio::spawn(async move {
-            // Connection 1: return real protocol-22 snapshot with 5 agents, validate per-pane subscribe,
-            // emit 1 status change (blocked), then drop connection to simulate a gap!
-            let (stream1, _) = listener.accept().await.expect("accept 1");
-            let (r1, mut w1) = stream1.into_split();
-            let mut lines1 = BufReader::new(r1).lines();
-
-            let req1 = lines1.next_line().await.expect("r1").expect("line1");
-            let req1_val: Value = serde_json::from_str(&req1).expect("json1");
-            assert_eq!(req1_val["method"], "session.snapshot");
             let make_agents = |p1_status: &str| {
                 json!([
                     {"terminal_id": "t-1", "agent": "claude", "agent_status": p1_status, "name": "agent-one", "pane_id": "p-1", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp/ws1", "terminal_title": "claude: fix", "focused": true, "revision": 10, "state_change_seq": 3},
@@ -2033,6 +2084,14 @@ mod tests {
                     {"terminal_id": "t-5", "agent": "opencode", "agent_status": "done", "name": "agent-five", "pane_id": "p-5", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp/ws1", "terminal_title": "oc: docs", "focused": false, "revision": 14, "state_change_seq": 5}
                 ])
             };
+
+            // Connection 1a (snapshot): answer ONE request then CLOSE immediately (like real herdr!).
+            let (stream1a, _) = listener.accept().await.expect("accept snap 1");
+            let (r1a, mut w1a) = stream1a.into_split();
+            let mut lines1a = BufReader::new(r1a).lines();
+            let req1 = lines1a.next_line().await.expect("r1").expect("line1");
+            let req1_val: Value = serde_json::from_str(&req1).expect("json1");
+            assert_eq!(req1_val["method"], "session.snapshot");
             let snap1 = json!({
                 "id": req1_val["id"],
                 "result": {
@@ -2048,18 +2107,24 @@ mod tests {
                     }
                 }
             });
-            w1.write_all(format!("{snap1}\n").as_bytes())
+            w1a.write_all(format!("{snap1}\n").as_bytes())
                 .await
                 .expect("w snap1");
+            drop(w1a);
+            drop(lines1a);
 
-            let sub1 = lines1.next_line().await.expect("sub1").expect("subline1");
+            // Connection 1b (separate connection for events.subscribe): validate per-pane sub,
+            // emit 1 event, then drop to simulate disconnect gap.
+            let (stream1b, _) = listener.accept().await.expect("accept sub 1");
+            let (r1b, mut w1b) = stream1b.into_split();
+            let mut lines1b = BufReader::new(r1b).lines();
+            let sub1 = lines1b.next_line().await.expect("sub1").expect("subline1");
             let sub1_val: Value = serde_json::from_str(&sub1).expect("subjson1");
             assert_eq!(sub1_val["method"], "events.subscribe");
-            // Verify we NEVER subscribe to pane output, and every pane.agent_status_changed has pane_id!
             assert!(!sub1.contains("pane.output_matched"));
             let sub_resp1 = schema_validate_subscribe(&sub1_val);
             assert_eq!(sub_resp1["result"]["type"], "subscription_started");
-            w1.write_all(format!("{sub_resp1}\n").as_bytes())
+            w1b.write_all(format!("{sub_resp1}\n").as_bytes())
                 .await
                 .expect("w sub1");
 
@@ -2067,17 +2132,17 @@ mod tests {
                 "event": "pane.agent_status_changed",
                 "data": {"pane_id": "p-1", "workspace_id": "ws-1", "agent_status": "blocked"}
             });
-            w1.write_all(format!("{ev1}\n").as_bytes())
+            w1b.write_all(format!("{ev1}\n").as_bytes())
                 .await
                 .expect("w ev1");
-            drop(w1);
-            drop(lines1);
+            drop(w1b);
+            drop(lines1b);
 
-            // Connection 2 (after gap): client MUST take a fresh snapshot showing reconciled state ("done")!
-            let (stream2, _) = listener.accept().await.expect("accept 2");
-            let (r2, mut w2) = stream2.into_split();
-            let mut lines2 = BufReader::new(r2).lines();
-            let req2 = lines2.next_line().await.expect("r2").expect("line2");
+            // Connection 2a (snapshot after gap): answer ONE request then CLOSE immediately!
+            let (stream2a, _) = listener.accept().await.expect("accept snap 2");
+            let (r2a, mut w2a) = stream2a.into_split();
+            let mut lines2a = BufReader::new(r2a).lines();
+            let req2 = lines2a.next_line().await.expect("r2").expect("line2");
             let req2_val: Value = serde_json::from_str(&req2).expect("json2");
             assert_eq!(req2_val["method"], "session.snapshot");
             let snap2 = json!({
@@ -2095,14 +2160,21 @@ mod tests {
                     }
                 }
             });
-            w2.write_all(format!("{snap2}\n").as_bytes())
+            w2a.write_all(format!("{snap2}\n").as_bytes())
                 .await
                 .expect("w snap2");
-            let sub2 = lines2.next_line().await.expect("sub2").expect("subline2");
+            drop(w2a);
+            drop(lines2a);
+
+            // Connection 2b (separate connection for events.subscribe after gap):
+            let (stream2b, _) = listener.accept().await.expect("accept sub 2");
+            let (r2b, mut w2b) = stream2b.into_split();
+            let mut lines2b = BufReader::new(r2b).lines();
+            let sub2 = lines2b.next_line().await.expect("sub2").expect("subline2");
             let sub2_val: Value = serde_json::from_str(&sub2).expect("subjson2");
             let sub_resp2 = schema_validate_subscribe(&sub2_val);
             assert_eq!(sub_resp2["result"]["type"], "subscription_started");
-            w2.write_all(format!("{sub_resp2}\n").as_bytes())
+            w2b.write_all(format!("{sub_resp2}\n").as_bytes())
                 .await
                 .expect("w sub2");
             tokio::time::sleep(Duration::from_millis(150)).await;

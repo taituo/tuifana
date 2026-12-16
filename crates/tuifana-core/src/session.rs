@@ -81,6 +81,8 @@ pub struct SessionState {
     pub hover_pos: Option<(u16, u16)>,
     pub scroll_y: u16,
     pub buffer_health: String,
+    pub tz_offset_secs: i32,
+    pub tz_label: Option<String>,
     drag_state: Option<DragState>,
     last_click: Option<LastClick>,
     pub last_render: RenderMeta,
@@ -125,6 +127,8 @@ impl SessionState {
             last_click: None,
             last_render: RenderMeta::default(),
             command_log: Vec::new(),
+            tz_offset_secs: 0,
+            tz_label: None,
         }
     }
 
@@ -223,6 +227,8 @@ impl SessionState {
             y_scales: Some(&self.y_scales_by_panel),
             geo_viewports: Some(&self.geo_viewports_by_panel),
             drag_selection,
+            tz_offset_secs: self.tz_offset_secs,
+            tz_label: self.tz_label.as_deref(),
         };
         let out: DashboardRenderOutput = render_dashboard_view(&input, &opts);
         self.last_render = RenderMeta {

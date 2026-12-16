@@ -126,6 +126,10 @@ pub struct RenderContext<'a> {
     pub table_state: Option<&'a TableViewState>,
     pub scroll_offset: u16,
     pub geo_viewport: Option<GeoViewport>,
+    /// Fixed UTC offset in seconds for time axes/tooltips (default `0` = UTC).
+    pub tz_offset_secs: i32,
+    /// Optional timezone label shown on time axes (e.g. `"EET"`, `"UTC"`).
+    pub tz_label: Option<&'a str>,
 }
 
 impl Default for RenderContext<'_> {
@@ -150,6 +154,8 @@ impl Default for RenderContext<'_> {
             table_state: None,
             scroll_offset: 0,
             geo_viewport: None,
+            tz_offset_secs: 0,
+            tz_label: None,
         }
     }
 }

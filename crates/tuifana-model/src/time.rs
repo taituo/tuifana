@@ -228,8 +228,15 @@ impl UtcDateTime {
     /// Convert Unix epoch milliseconds to UTC civil date/time (Howard Hinnant's algorithm).
     #[must_use]
     pub fn from_epoch_ms(epoch_ms: i64) -> Self {
-        let total_secs = epoch_ms.div_euclid(1_000);
-        let millis = epoch_ms.rem_euclid(1_000) as u16;
+        Self::from_epoch_ms_with_offset(epoch_ms, 0)
+    }
+
+    /// Convert Unix epoch milliseconds to civil date/time at fixed UTC offset `offset_secs`.
+    #[must_use]
+    pub fn from_epoch_ms_with_offset(epoch_ms: i64, offset_secs: i32) -> Self {
+        let shifted_ms = epoch_ms.saturating_add(i64::from(offset_secs).saturating_mul(1_000));
+        let total_secs = shifted_ms.div_euclid(1_000);
+        let millis = shifted_ms.rem_euclid(1_000) as u16;
         let days = total_secs.div_euclid(86_400);
         let secs_of_day = total_secs.rem_euclid(86_400);
 
@@ -334,6 +341,105 @@ pub fn parse_iso8601_utc(input: &str) -> Option<i64> {
 
     let secs = days * 86_400 + hour * 3_600 + minute * 60 + second;
     Some(secs.saturating_mul(1_000).saturating_add(millis))
+}
+
+/// Time zone offset and human-readable label (e.g. `EET`, `UTC+2`, `UTC`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimeZoneSpec {
+    /// Offset east of UTC in seconds (e.g. `+7200` for UTC+2, `-18000` for UTC-5).
+    pub offset_secs: i32,
+    /// Short display label shown on time axes and dashboard headers.
+    pub label: String,
+}
+
+impl Default for TimeZoneSpec {
+    fn default() -> Self {
+        Self::utc()
+    }
+}
+
+impl TimeZoneSpec {
+    #[must_use]
+    pub fn utc() -> Self {
+        Self {
+            offset_secs: 0,
+            label: "UTC".to_owned(),
+        }
+    }
+
+    /// Parse a `date "+%z %Z"` output line (e.g. `"+0200 EET"` or `"-0500 EST"`).
+    #[must_use]
+    pub fn parse_posix_date_output(raw: &str) -> Option<Self> {
+        let mut parts = raw.split_whitespace();
+        let off_raw = parts.next()?;
+        let offset_secs = parse_numeric_utc_offset(off_raw)?;
+        let label = parts
+            .next()
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| format_utc_offset_label(offset_secs));
+        Some(Self { offset_secs, label })
+    }
+
+    /// Detect the host's local timezone (respecting `TZ`, `/etc/localtime`, and DST) with zero `unsafe`.
+    #[must_use]
+    pub fn detect_local() -> Self {
+        if let Ok(out) = std::process::Command::new("date").arg("+%z %Z").output()
+            && out.status.success()
+            && let Ok(text) = std::str::from_utf8(&out.stdout)
+            && let Some(tz) = Self::parse_posix_date_output(text)
+        {
+            return tz;
+        }
+        Self::utc()
+    }
+}
+
+/// Parse `+0200`, `+02:00`, `-0500`, or `Z` into offset seconds east of UTC.
+#[must_use]
+pub fn parse_numeric_utc_offset(raw: &str) -> Option<i32> {
+    let s = raw.trim();
+    if s.eq_ignore_ascii_case("z") || s.eq_ignore_ascii_case("utc") {
+        return Some(0);
+    }
+    let sign: i32 = if s.starts_with('+') {
+        1
+    } else if s.starts_with('-') {
+        -1
+    } else {
+        return None;
+    };
+    let rest = s.get(1..)?;
+    let (hh_str, mm_str) = if let Some((h, m)) = rest.split_once(':') {
+        (h, m)
+    } else if rest.len() == 4 {
+        (rest.get(0..2)?, rest.get(2..4)?)
+    } else {
+        return None;
+    };
+    let hh: i32 = hh_str.parse().ok()?;
+    let mm: i32 = mm_str.parse().ok()?;
+    if !(0..=14).contains(&hh) || !(0..60).contains(&mm) {
+        return None;
+    }
+    Some(sign * (hh * 3_600 + mm * 60))
+}
+
+/// Format an offset in seconds as `UTC`, `UTC+2`, `UTC+5:30`, or `UTC-5`.
+#[must_use]
+pub fn format_utc_offset_label(offset_secs: i32) -> String {
+    if offset_secs == 0 {
+        return "UTC".to_owned();
+    }
+    let sign = if offset_secs > 0 { '+' } else { '-' };
+    let abs = offset_secs.unsigned_abs();
+    let h = abs / 3_600;
+    let m = (abs % 3_600) / 60;
+    if m == 0 {
+        format!("UTC{sign}{h}")
+    } else {
+        format!("UTC{sign}{h}:{m:02}")
+    }
 }
 
 #[cfg(test)]

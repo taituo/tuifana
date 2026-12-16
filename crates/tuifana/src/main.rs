@@ -576,6 +576,8 @@ fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
         Some(range.to_ms)
     };
 
+    let local_tz = tuifana_model::time::TimeZoneSpec::detect_local();
+
     if args.once {
         let collapsed = BTreeSet::new();
         let (_, content_h) = layout_dashboard_grid(&dash.panels, args.width.max(20), &collapsed);
@@ -591,7 +593,7 @@ fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
             .iter()
             .find(|p| p.panel_type != PanelType::Row)
             .map(|p| p.id);
-        let out = render_dashboard(&DashboardRenderInput {
+        let input = DashboardRenderInput {
             dashboard: &dash,
             frames_by_panel: &frames_by_panel,
             errors_by_panel: &errors_by_panel,
@@ -615,7 +617,13 @@ fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
             } else {
                 "herdr"
             },
-        });
+        };
+        let opts = tuifana_render::DashboardViewOptions {
+            tz_offset_secs: local_tz.offset_secs,
+            tz_label: Some(local_tz.label.as_str()),
+            ..tuifana_render::DashboardViewOptions::default()
+        };
+        let out = tuifana_render::render_dashboard_view(&input, &opts);
         match args.format {
             RenderFormat::Ansi => print!("{}", buffer_to_ansi(&out.buffer, color_mode)),
             RenderFormat::Text => print!("{}", buffer_to_plain_text(&out.buffer)),
@@ -629,6 +637,8 @@ fn cmd_herd(args: HerdCmdArgs<'_>) -> Result<(), String> {
     session.panel_errors = errors_by_panel;
     session.stream_mode = stream_mode;
     session.data_updated_ms = data_updated_ms;
+    session.tz_offset_secs = local_tz.offset_secs;
+    session.tz_label = Some(local_tz.label);
     tui::run_tui(session, theme_name, color_mode)
 }
 

@@ -331,13 +331,39 @@ fn m24_gate_herd_cli_verifies_protocol22_envelope_and_shows_errors_honestly() {
     let bad_sock = dir.join("herdr-bad.sock");
     let bin = env!("CARGO_BIN_EXE_tuifana");
 
-    // 1. Valid schema-faithful herdr 0.9.1 server with 5 agents.
+    // 1. Valid schema-faithful herdr 0.9.1 server with 5 agents (including unnamed agent with
+    //    noisy terminal_title, 15 empty workspaces, and one already-blocked agent).
+    //    CRITICAL: real herdr closes each request/response connection after answering ONE request!
     let ok_listener = UnixListener::bind(&ok_sock).expect("bind ok sock");
     let ok_server = std::thread::spawn(move || {
+        let mut workspaces = Vec::new();
+        for i in 1..=15 {
+            workspaces.push(serde_json::json!({
+                "workspace_id": format!("ws-empty-{i:02}"),
+                "number": i,
+                "label": format!("aa-empty-{i:02}"),
+                "focused": false,
+                "pane_count": 1,
+                "tab_count": 1,
+                "active_tab_id": format!("t-empty-{i}"),
+                "agent_status": "unknown"
+            }));
+        }
+        workspaces.push(serde_json::json!({
+            "workspace_id": "ws-1",
+            "number": 16,
+            "label": "zz-prod-ops",
+            "focused": true,
+            "pane_count": 5,
+            "tab_count": 1,
+            "active_tab_id": "tab-1",
+            "agent_status": "working"
+        }));
+
+        // Connection 1: answer session.snapshot then CLOSE immediately (like real herdr 0.9.1!).
         if let Ok((stream, _)) = ok_listener.accept() {
             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
             let mut writer = stream;
-
             let mut line1 = String::new();
             let _ = reader.read_line(&mut line1);
             let req1: serde_json::Value = serde_json::from_str(&line1).expect("snap req");
@@ -349,12 +375,12 @@ fn m24_gate_herd_cli_verifies_protocol22_envelope_and_shows_errors_honestly() {
                     "snapshot": {
                         "version": "0.9.1",
                         "protocol": 22,
-                        "workspaces": [{"workspace_id": "ws-1", "number": 1, "label": "prod-ops", "focused": true, "pane_count": 5, "tab_count": 1, "active_tab_id": "tab-1", "agent_status": "working"}],
+                        "workspaces": workspaces,
                         "tabs": [{"tab_id": "tab-1", "workspace_id": "ws-1", "label": "agents", "pane_count": 5}],
                         "panes": [],
                         "layouts": [],
                         "agents": [
-                            {"terminal_id": "t1", "agent": "claude", "agent_status": "working", "name": "alpha-one", "pane_id": "p1", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp", "terminal_title": "claude", "focused": true, "revision": 1, "state_change_seq": 1},
+                            {"terminal_id": "t1", "agent": "claude", "agent_status": "working", "name": null, "title": null, "pane_id": "p1", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp", "terminal_title": "NOISY_SHELL_TITLE_123", "focused": true, "revision": 1, "state_change_seq": 1},
                             {"terminal_id": "t2", "agent": "codex", "agent_status": "working", "name": "beta-two", "pane_id": "p2", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp", "terminal_title": "codex", "focused": false, "revision": 1, "state_change_seq": 1},
                             {"terminal_id": "t3", "agent": "kiro", "agent_status": "blocked", "name": "gamma-three", "pane_id": "p3", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp", "terminal_title": "kiro", "focused": false, "revision": 1, "state_change_seq": 1},
                             {"terminal_id": "t4", "agent": "antigravity", "agent_status": "idle", "name": "delta-four", "pane_id": "p4", "tab_id": "tab-1", "workspace_id": "ws-1", "cwd": "/tmp", "terminal_title": "agy", "focused": false, "revision": 1, "state_change_seq": 1},
@@ -365,12 +391,16 @@ fn m24_gate_herd_cli_verifies_protocol22_envelope_and_shows_errors_honestly() {
             });
             let _ = writer.write_all(format!("{snap_resp}\n").as_bytes());
             let _ = writer.flush();
+        }
 
+        // Connection 2 (SEPARATE connection for events.subscribe):
+        if let Ok((stream, _)) = ok_listener.accept() {
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut writer = stream;
             let mut line2 = String::new();
             let _ = reader.read_line(&mut line2);
             let req2: serde_json::Value = serde_json::from_str(&line2).expect("sub req");
             assert_eq!(req2["method"], "events.subscribe");
-            // Enforce real herdr rule: every pane.agent_status_changed MUST carry pane_id!
             let subs = req2["params"]["subscriptions"]
                 .as_array()
                 .expect("subs array");
@@ -398,6 +428,7 @@ fn m24_gate_herd_cli_verifies_protocol22_envelope_and_shows_errors_honestly() {
     });
 
     let ok_out = Command::new(bin)
+        .env("TZ", "Europe/Helsinki")
         .args([
             "herd",
             "--socket",
@@ -417,15 +448,48 @@ fn m24_gate_herd_cli_verifies_protocol22_envelope_and_shows_errors_honestly() {
         ok_txt.contains("live"),
         "verified snapshot+subscription must show live:\n{ok_txt}"
     );
-    assert!(ok_txt.contains("alpha-one"), "must show agent 1:\n{ok_txt}");
+    // (1) No invented history before first snapshot:
     assert!(
-        ok_txt.contains("gamma-three"),
-        "must show blocked agent 3:\n{ok_txt}"
+        !ok_txt.contains("● WORKING") && !ok_txt.contains("▪ DONE"),
+        "single snapshot must NOT invent an hour of prior state-timeline history:\n{ok_txt}"
+    );
+    // (2) Blocked wait minimum bound (>0 s) when already blocked before connect:
+    assert!(
+        ok_txt.contains(">0 s"),
+        "already-blocked agent must show minimum bound '>0 s':\n{ok_txt}"
+    );
+    // (4) Unnamed agent shows `claude (zz-prod-ops)`, NEVER noisy terminal title:
+    assert!(
+        !ok_txt.contains("NOISY_SHELL_TITLE_123"),
+        "unnamed agent must never display raw terminal_title:\n{ok_txt}"
+    );
+    assert!(
+        ok_txt.contains("claude (zz-prod"),
+        "unnamed agent must use agent_kind + workspace label:\n{ok_txt}"
+    );
+    // (5) Workspaces with active agents sort FIRST ahead of 15 empty workspaces:
+    let ws_idx = ok_txt
+        .find("Workspaces (Tabs, Panes & Active Agents)")
+        .expect("workspaces panel");
+    let ws_section = &ok_txt[ws_idx..];
+    let prod_pos = ws_section
+        .find("zz-prod-ops")
+        .expect("zz-prod-ops must appear first");
+    let empty_pos = ws_section.find("aa-empty-01").unwrap_or(usize::MAX);
+    assert!(
+        prod_pos < empty_pos,
+        "workspace with agents ('zz-prod-ops') must sort before empty workspaces:\n{ws_section}"
+    );
+    // (7) Local timezone EET is used and visibly displayed:
+    assert!(
+        ok_txt.contains("EET"),
+        "local timezone label 'EET' must appear on header/axes:\n{ok_txt}"
     );
 
-    // 2. Rejecting herdr server (rejects events.subscribe with invalid_request).
+    // 2. Rejecting herdr server (closes after snapshot, rejects separate subscribe connection).
     let bad_listener = UnixListener::bind(&bad_sock).expect("bind bad sock");
     let bad_server = std::thread::spawn(move || {
+        // Connection 1: snapshot -> close immediately.
         if let Ok((stream, _)) = bad_listener.accept() {
             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
             let mut writer = stream;
@@ -449,7 +513,11 @@ fn m24_gate_herd_cli_verifies_protocol22_envelope_and_shows_errors_honestly() {
             });
             let _ = writer.write_all(format!("{snap_resp}\n").as_bytes());
             let _ = writer.flush();
-
+        }
+        // Connection 2: subscribe -> reject with invalid_request.
+        if let Ok((stream, _)) = bad_listener.accept() {
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut writer = stream;
             let mut line2 = String::new();
             let _ = reader.read_line(&mut line2);
             let err_resp = serde_json::json!({
@@ -487,4 +555,43 @@ fn m24_gate_herd_cli_verifies_protocol22_envelope_and_shows_errors_honestly() {
     );
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Real-data fixes (3) and (6): verify Done stat uses blue (not red) and
+/// State Changes per Hour draws NO bar cells extending below the zero tick center line.
+#[test]
+fn m24_gate_herd_done_stat_is_blue_and_state_changes_bar_never_runs_below_zero() {
+    let bin = env!("CARGO_BIN_EXE_tuifana");
+
+    let herd_json: serde_json::Value =
+        serde_json::from_str(include_str!("../../../examples/herd.json")).expect("parse herd.json");
+    let stat_overrides = herd_json["panels"][1]["fieldConfig"]["overrides"]
+        .as_array()
+        .expect("stat overrides");
+    let done_override = stat_overrides
+        .iter()
+        .find(|o| o["matcher"]["options"] == "Done")
+        .expect("Done must have explicit color override");
+    assert_eq!(
+        done_override["properties"][0]["value"]["fixedColor"],
+        "blue"
+    );
+
+    let txt_out = Command::new(bin)
+        .args([
+            "herd", "--demo", "--once", "--format", "text", "--width", "120",
+        ])
+        .output()
+        .expect("run tuifana herd text");
+    assert!(txt_out.status.success());
+    let txt = String::from_utf8_lossy(&txt_out.stdout);
+    let zero_row = txt
+        .lines()
+        .find(|l| l.contains("0 h ┤") && l.contains("0 ┤"))
+        .expect("expected 0 tick row for State Changes per Hour");
+    let right_half = zero_row.split("0 ┤").nth(1).expect("right half after 0 ┤");
+    assert!(
+        !right_half.starts_with('█'),
+        "bar on 0 ┤ row must NOT run below the zero line with full block █:\n{zero_row}"
+    );
 }

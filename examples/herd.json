@@ -43,6 +43,18 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Idle" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "yellow" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Done" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Changes/h" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }]
           }
         ]
       },
@@ -182,8 +194,8 @@
       "id": 8,
       "type": "table",
       "title": "Workspaces (Tabs, Panes & Active Agents)",
-      "gridPos": { "x": 0, "y": 30, "w": 13, "h": 7 },
-      "options": { "sortBy": [{ "displayName": "Blocked", "desc": true }] },
+      "gridPos": { "x": 0, "y": 30, "w": 14, "h": 7 },
+      "options": {},
       "fieldConfig": {
         "defaults": {},
         "overrides": [
@@ -211,7 +223,7 @@
       "id": 9,
       "type": "table",
       "title": "Worktrees",
-      "gridPos": { "x": 13, "y": 30, "w": 11, "h": 7 },
+      "gridPos": { "x": 14, "y": 30, "w": 10, "h": 7 },
       "fieldConfig": { "defaults": {}, "overrides": [] },
       "targets": [{ "refId": "A", "expr": "herdr:worktrees" }]
     }

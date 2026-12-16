@@ -732,7 +732,7 @@ pub fn draw_bar_series(
     x_range: TimeRange,
     axis: &NumericAxis,
 ) {
-    const EIGHTHS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+    const BOTTOM_EIGHTHS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
     let cw = canvas.cell_width();
     let ch = canvas.cell_height();
     if cw == 0 || ch == 0 {
@@ -747,9 +747,20 @@ pub fn draw_bar_series(
         cw,
         series.config.custom.span_nulls,
     );
+    // Align zero and bar tips to the exact same tick midpoint mapping as `barchart.rs`:
+    // `norm = 0.0` sits at row `ch - 1` midpoint (4 eighths from bottom), and `norm = 1.0`
+    // sits at row `0` midpoint (`ch * 8 - 4` eighths from bottom), so a positive bar NEVER
+    // extends below the `0` tick center line.
+    let norm_to_tick_eighth = |norm: f64| -> usize {
+        let clamped = norm.clamp(0.0, 1.0);
+        if ch <= 1 {
+            return (clamped * 8.0).round() as usize;
+        }
+        let usable = ((ch - 1) * 8) as f64;
+        (4.0 + clamped * usable).round() as usize
+    };
     let zero_norm = axis.normalize(0.0).unwrap_or(0.0).clamp(0.0, 1.0);
-    let total_eighths = (ch * 8) as f64;
-    let base_eighths = (zero_norm * total_eighths).round() as usize;
+    let base_eighths = norm_to_tick_eighth(zero_norm);
 
     for (cx, bucket) in buckets.iter().enumerate() {
         let Some((_, val)) = bucket.max else {
@@ -758,7 +769,7 @@ pub fn draw_bar_series(
         let Some(norm) = axis.normalize(val) else {
             continue;
         };
-        let top_eighths = (norm.clamp(0.0, 1.0) * total_eighths).round() as usize;
+        let top_eighths = norm_to_tick_eighth(norm);
         let (lo_e, hi_e) = if top_eighths >= base_eighths {
             (base_eighths, top_eighths)
         } else {
@@ -770,17 +781,25 @@ pub fn draw_bar_series(
         for cy in 0..ch {
             let cell_bot = (ch - 1 - cy) * 8;
             let cell_top = cell_bot + 8;
-            if hi_e <= cell_bot || lo_e >= cell_top {
+            let seg_lo = lo_e.max(cell_bot);
+            let seg_hi = hi_e.min(cell_top);
+            if seg_hi <= seg_lo {
                 continue;
             }
-            let filled = hi_e.min(cell_top).saturating_sub(lo_e.max(cell_bot));
-            if filled > 0 {
-                let glyph = EIGHTHS
+            let filled = seg_hi - seg_lo;
+            let glyph = if filled >= 8 {
+                "█"
+            } else if seg_lo > cell_bot && seg_hi == cell_top {
+                // Bar starts at the zero midpoint inside the bottom cell and rises upward:
+                // render upper half block `▀` so NOTHING is drawn below the zero line!
+                "▀"
+            } else {
+                BOTTOM_EIGHTHS
                     .get(filled.saturating_sub(1).min(7))
                     .copied()
-                    .unwrap_or("█");
-                canvas.set_overlay(cx, cy, glyph, series.color);
-            }
+                    .unwrap_or("█")
+            };
+            canvas.set_overlay(cx, cy, glyph, series.color);
         }
     }
 }

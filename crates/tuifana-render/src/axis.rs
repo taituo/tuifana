@@ -301,11 +301,24 @@ pub struct TimeTick {
 /// Generate evenly spaced, non-overlapping UTC time ticks across `plot_width` columns.
 #[must_use]
 pub fn build_time_ticks(from_ms: i64, to_ms: i64, plot_width: u16) -> Vec<TimeTick> {
+    build_time_ticks_tz(from_ms, to_ms, plot_width, 0)
+}
+
+/// Generate evenly spaced, non-overlapping time ticks in a fixed UTC offset (`tz_offset_secs`)
+/// across `plot_width` columns, snapping ticks cleanly to round wall-clock multiples.
+#[must_use]
+pub fn build_time_ticks_tz(
+    from_ms: i64,
+    to_ms: i64,
+    plot_width: u16,
+    tz_offset_secs: i32,
+) -> Vec<TimeTick> {
     if plot_width < 8 || to_ms <= from_ms {
         return Vec::new();
     }
     let span_ms = to_ms - from_ms;
-    let sample_label = UtcDateTime::from_epoch_ms(from_ms).format_axis_tick(span_ms);
+    let sample_label =
+        UtcDateTime::from_epoch_ms_with_offset(from_ms, tz_offset_secs).format_axis_tick(span_ms);
     let label_w = sample_label.chars().count().max(5);
     let min_spacing = label_w + 4;
     let max_ticks = (usize::from(plot_width) / min_spacing).clamp(2, 9);
@@ -341,15 +354,18 @@ pub fn build_time_ticks(from_ms: i64, to_ms: i64, plot_width: u16) -> Vec<TimeTi
         .find(|&s| s >= target_step)
         .unwrap_or(target_step);
 
-    // First tick at or after `from_ms` snapped cleanly to `step`.
-    let first = if from_ms.rem_euclid(step) == 0 {
-        from_ms
+    // Snap in shifted local epoch space so local wall-clock boundaries land cleanly on `step`.
+    let tz_ms = i64::from(tz_offset_secs).saturating_mul(1_000);
+    let local_from = from_ms.saturating_add(tz_ms);
+    let local_first = if local_from.rem_euclid(step) == 0 {
+        local_from
     } else {
-        from_ms
+        local_from
             .div_euclid(step)
             .saturating_add(1)
             .saturating_mul(step)
     };
+    let first = local_first.saturating_sub(tz_ms);
 
     let mut ticks = Vec::new();
     let mut t = first;
@@ -357,7 +373,8 @@ pub fn build_time_ticks(from_ms: i64, to_ms: i64, plot_width: u16) -> Vec<TimeTi
     while t <= to_ms {
         let frac = ((t - from_ms) as f64 / (span_ms as f64)).clamp(0.0, 1.0);
         let col = (frac * f64::from(max_col)).round() as u16;
-        let label = UtcDateTime::from_epoch_ms(t).format_axis_tick(span_ms);
+        let label =
+            UtcDateTime::from_epoch_ms_with_offset(t, tz_offset_secs).format_axis_tick(span_ms);
         ticks.push(TimeTick {
             time_ms: t,
             col,
@@ -378,12 +395,14 @@ pub fn build_time_ticks(from_ms: i64, to_ms: i64, plot_width: u16) -> Vec<TimeTi
         ticks.push(TimeTick {
             time_ms: from_ms,
             col: 0,
-            label: UtcDateTime::from_epoch_ms(from_ms).format_axis_tick(span_ms),
+            label: UtcDateTime::from_epoch_ms_with_offset(from_ms, tz_offset_secs)
+                .format_axis_tick(span_ms),
         });
         ticks.push(TimeTick {
             time_ms: to_ms,
             col: max_col,
-            label: UtcDateTime::from_epoch_ms(to_ms).format_axis_tick(span_ms),
+            label: UtcDateTime::from_epoch_ms_with_offset(to_ms, tz_offset_secs)
+                .format_axis_tick(span_ms),
         });
     }
 

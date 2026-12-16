@@ -4,7 +4,7 @@
 //!   spans with state labels centered inside each span when they fit, leaving gaps empty.
 //! - `status-history`: renders discrete per-bucket status tiles across time.
 
-use crate::chart::axes::paint_time_x_axis;
+use crate::chart::axes::paint_time_x_axis_tz;
 use crate::chrome::{ChromeLayout, paint_empty_state, paint_error_body, paint_panel_chrome};
 use crate::output::{HitKind, HitRegion, PanelRenderInput, PanelRenderOutput, SizeClass};
 use crate::text::{set_cell, text_width, write_text, write_text_right};
@@ -313,7 +313,7 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
             rect: Rect::new(plot_area.x, plot_area.bottom(), plot_area.width, x_axis_h),
             kind: HitKind::XAxis,
         });
-        paint_time_x_axis(
+        paint_time_x_axis_tz(
             &mut buffer,
             plot_area,
             plot_area.bottom(),
@@ -322,6 +322,8 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
             false,
             x_range,
             input.theme,
+            input.context.tz_offset_secs,
+            input.context.tz_label,
         );
     }
 
@@ -356,8 +358,15 @@ fn paint_state_timeline_lane(
 
     let mut cols: Vec<Option<ResolvedState>> = vec![None; w];
     for (ci, slot) in cols.iter_mut().enumerate() {
-        let frac = (ci as f64 + 0.5) / (w as f64);
-        let t = x_range.from_ms + (frac * (x_range.duration_ms() as f64)).round() as i64;
+        // Sample interior columns at column midpoint; sample the final column at `to_ms` so a
+        // single live snapshot at `now == to_ms` paints its observed rightmost column while
+        // leaving everything strictly before the first observed timestamp honestly empty.
+        let t = if ci + 1 == w {
+            x_range.to_ms
+        } else {
+            let frac = (ci as f64 + 0.5) / (w as f64);
+            x_range.from_ms + (frac * (x_range.duration_ms() as f64)).round() as i64
+        };
         *slot = state_at_time(&lane.points, t);
     }
 
@@ -664,10 +673,7 @@ fn state_at_time(points: &[StatePoint], t: i64) -> Option<ResolvedState> {
     }
     let idx = points.partition_point(|p| p.time_ms <= t);
     if idx == 0 {
-        let first = points.first()?;
-        if points.len() == 1 {
-            return first.state.clone();
-        }
+        // Nothing is known before the first observed sample — never invent prior history.
         return None;
     }
     points.get(idx - 1).and_then(|p| p.state.clone())

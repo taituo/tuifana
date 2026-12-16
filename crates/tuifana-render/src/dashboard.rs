@@ -36,6 +36,10 @@ pub struct DashboardViewOptions<'a> {
     pub geo_viewports: Option<&'a BTreeMap<u32, GeoViewport>>,
     /// Active drag selection `(panel_id, start_screen_x, end_screen_x)` drawn as an ember band.
     pub drag_selection: Option<(u32, u16, u16)>,
+    /// Fixed UTC offset in seconds for dashboard time range and panel X axes (default `0` = UTC).
+    pub tz_offset_secs: i32,
+    /// Optional timezone label shown on dashboard header and time axes (e.g. `"EET"`, `"UTC"`).
+    pub tz_label: Option<&'a str>,
 }
 
 /// One laid-out panel slot in dashboard-virtual coordinates (before scroll clipping).
@@ -234,7 +238,7 @@ pub fn render_dashboard_view(
     let grid_h = grid_bottom.saturating_sub(grid_top);
 
     if show_top {
-        paint_top_bar(input, &mut buffer, &mut chrome_hits);
+        paint_top_bar(input, opts, &mut buffer, &mut chrome_hits);
     }
     if show_bottom {
         paint_bottom_bar(input, &mut buffer, area.bottom().saturating_sub(1));
@@ -491,6 +495,8 @@ fn render_single_slot(
         annotations: &input.dashboard.annotations,
         table_state: opts.table_states.and_then(|m| m.get(&panel.id)),
         geo_viewport: opts.geo_viewports.and_then(|m| m.get(&panel.id).copied()),
+        tz_offset_secs: opts.tz_offset_secs,
+        tz_label: opts.tz_label,
         ..RenderContext::default()
     };
 
@@ -714,6 +720,7 @@ fn blit_sliced(src: &Buffer, src_y_offset: u16, dst: &mut Buffer, target: Rect) 
 
 fn paint_top_bar(
     input: &DashboardRenderInput<'_>,
+    opts: &DashboardViewOptions<'_>,
     buf: &mut Buffer,
     chrome_hits: &mut Vec<HitRegion>,
 ) {
@@ -739,20 +746,25 @@ fn paint_top_bar(
     };
     fill_rect(buf, Rect::new(0, 0, area.width, 1), " ", bar_style);
 
-    // Right side: time range + stream/refresh + buffer health
-    let from_s = UtcDateTime::from_epoch_ms(input.time_range.from_ms)
+    // Right side: time range (with timezone label if set) + stream/refresh + buffer health
+    let from_s =
+        UtcDateTime::from_epoch_ms_with_offset(input.time_range.from_ms, opts.tz_offset_secs)
+            .format_axis_tick(input.time_range.duration_ms());
+    let to_s = UtcDateTime::from_epoch_ms_with_offset(input.time_range.to_ms, opts.tz_offset_secs)
         .format_axis_tick(input.time_range.duration_ms());
-    let to_s = UtcDateTime::from_epoch_ms(input.time_range.to_ms)
-        .format_axis_tick(input.time_range.duration_ms());
+    let range_str = match opts.tz_label {
+        Some(tz) if !tz.trim().is_empty() => format!("{from_s}–{to_s} {}", tz.trim()),
+        _ => format!("{from_s}–{to_s}"),
+    };
     let right_str = if input.buffer_health.is_empty() {
         format!(
-            "{from_s}–{to_s}  {} {}",
+            "{range_str}  {} {}",
             input.stream_mode.glyph(),
             input.stream_mode.label()
         )
     } else {
         format!(
-            "{from_s}–{to_s}  {} {}  {}",
+            "{range_str}  {} {}  {}",
             input.stream_mode.glyph(),
             input.stream_mode.label(),
             input.buffer_health

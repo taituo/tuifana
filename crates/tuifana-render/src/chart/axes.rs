@@ -1,6 +1,6 @@
 //! Shared Y-axis and X-axis (time and categorical) painters.
 
-use crate::axis::{NumericAxis, build_time_ticks};
+use crate::axis::{NumericAxis, build_time_ticks_tz};
 use crate::chart::norm_to_cell_y;
 use crate::text::{set_cell, text_width, write_text, write_text_right};
 use crate::theme::Theme;
@@ -92,7 +92,41 @@ pub fn paint_time_x_axis(
     x_range: TimeRange,
     theme: &Theme,
 ) {
-    let ticks = build_time_ticks(x_range.from_ms, x_range.to_ms, plot_area.width);
+    paint_time_x_axis_tz(
+        buf,
+        plot_area,
+        x_top,
+        show_rule,
+        has_left_axis,
+        has_right_axis,
+        x_range,
+        theme,
+        0,
+        None,
+    );
+}
+
+/// Paint a time X axis in the specified timezone offset, optionally labeling the timezone
+/// cleanly in the left gutter below the Y axis (or at the right edge when space allows).
+#[allow(clippy::too_many_arguments)]
+pub fn paint_time_x_axis_tz(
+    buf: &mut Buffer,
+    plot_area: Rect,
+    x_top: u16,
+    show_rule: bool,
+    has_left_axis: bool,
+    has_right_axis: bool,
+    x_range: TimeRange,
+    theme: &Theme,
+    tz_offset_secs: i32,
+    tz_label: Option<&str>,
+) {
+    let ticks = build_time_ticks_tz(
+        x_range.from_ms,
+        x_range.to_ms,
+        plot_area.width,
+        tz_offset_secs,
+    );
     let ridge = theme.ridge_style();
     let fog = theme.fog_style();
 
@@ -119,6 +153,17 @@ pub fn paint_time_x_axis(
     } else {
         x_top
     };
+
+    // Place timezone label cleanly in the left gutter below the Y axis when present so it
+    // never collides with tick labels.
+    if let Some(tz) = tz_label
+        && !tz.trim().is_empty()
+        && plot_area.x >= 4
+    {
+        let right_edge = plot_area.x.saturating_sub(2);
+        let budget = right_edge.saturating_add(1);
+        write_text_right(buf, right_edge, label_y, budget, tz.trim(), fog);
+    }
 
     let mut last_right_edge: u16 = 0;
     for (idx, tick) in ticks.iter().enumerate() {

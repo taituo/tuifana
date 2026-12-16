@@ -7,7 +7,7 @@
 use crate::axis::{NumericAxis, build_numeric_axis};
 use crate::canvas::BrailleCanvas;
 use crate::chart::PlotFrame;
-use crate::chart::axes::{paint_left_y_axis, paint_right_y_axis, paint_time_x_axis};
+use crate::chart::axes::{paint_left_y_axis, paint_right_y_axis};
 use crate::chart::legend::{LegendItem, compute_legend_height, paint_legend};
 use crate::chart::strokes::{
     StrokeSeries, draw_annotations, draw_crosshair, draw_horizontal_grid, draw_stacked_series,
@@ -265,7 +265,7 @@ pub fn render_timeseries(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
     }
 
     if frame.x_axis_h > 0 {
-        paint_time_x_axis(
+        crate::chart::axes::paint_time_x_axis_tz(
             &mut buffer,
             plot_area,
             plot_area.bottom(),
@@ -274,6 +274,8 @@ pub fn render_timeseries(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
             frame.right_axis_w > 0,
             x_range,
             theme,
+            input.context.tz_offset_secs,
+            input.context.tz_label,
         );
     }
 
@@ -310,7 +312,9 @@ pub fn render_timeseries(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
         let rel_x = hx.saturating_sub(plot_area.left());
         let frac = f64::from(rel_x) / f64::from(plot_area.width.saturating_sub(1).max(1));
         let target_ms = x_range.from_ms + (frac * (x_range.duration_ms() as f64)).round() as i64;
-        let header = UtcDateTime::from_epoch_ms(target_ms).format_axis_tick(60_000);
+        let header =
+            UtcDateTime::from_epoch_ms_with_offset(target_ms, input.context.tz_offset_secs)
+                .format_axis_tick(60_000);
         let rows: Vec<TooltipRow> = series
             .iter()
             .filter(|s| !s.hidden)
