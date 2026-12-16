@@ -46,7 +46,13 @@
   - Live `herdr` protocol-22 data source (`tuifana-source::herdr`), original [examples/herd.json](../examples/herd.json), and zero-setup `tuifana herd` (`--socket`, `--hide-names`, `--demo`, `--once`): `session.snapshot` + `events.subscribe` strictly structural/agent-status only (never reads pane text, prompts, or keystrokes), backoff reconnect + fresh snapshot after gaps, exact time-in-state accounting.
   - `herdr` plugin manifest at [herdr-plugin.toml](../herdr-plugin.toml) (`herd-tab`, `herd-popup`, `panel-split` panes and `open`/`pop`/`pin` actions).
   - Opt-in `pane.report_metadata` publisher (`tuifana-source::herdr_publish`, `--publish-herdr-metadata` on `tuifana serve`): off by default (`enabled: false`), strictly the only write path to herdr, source-tagged with TTL and per-pane rate limiting.
-- [ ] **M2.45 Work (`tuifana work`: table, safe git facts, notes, custom classes, auto pages, multi-machine)** — planned.
+- [x] **M2.45 Work (`tuifana work`: table, safe git facts, notes, custom classes, auto pages, multi-machine)** — complete.
+  - Durable never-evicted SQLite WAL work store (`tuifana-store::work`, `synchronous = FULL`), separate from metrics, with automatic pre-migration backups (`work.db.bak-v<old>-<ms>`), append-only change log behind undo, JSON & Markdown export/import, and plain data-only `AutoPage` files (`deny_unknown_fields`, can never run commands).
+  - Custom classes with stable immutable IDs (`create`/`rename`/`reorder`/`merge`/`split`) and local-first `tuifana-classify` crate (`RulesBm25Classifier` + secret redaction + strict external schema validator): human-confirmed class always wins, becomes an example, and is never overwritten; unconfirmed items show previewed reclassify and `?` below confidence threshold.
+  - Notes idea board (`tuifana note TEXT`, cards & list views, author+timestamp, work/panel/commit/URL links, promote to work item, archive+undo, strict actor permissions preventing agents from rewriting or deleting a person's note, untrusted data envelope for agent output).
+  - Safe read-only Git worktree inspector (`tuifana-source::git_facts`): `GIT_OPTIONAL_LOCKS=0`, neutralizes hooks, fsmonitor, external diff, textconv, pagers, and repo-defined custom `filter.*`/`diff.*`/`merge.*` drivers from `.git/config`, enforces timeouts & byte caps, stores zero file contents, provides on-demand safe diff.
+  - Multi-machine SSH-forwarded `0600` Unix socket sync (`tuifana-source::work_remote`, zero open network ports): labels rows by machine, marks unreachable machines stale, and retains their last known rows.
+  - Pure virtualized Work Table & Notes Board renderer (`tuifana-render::work_board`, all columns including explicit `Class Conf.` header and countable-only `Progress`) and standalone `tuifana work` CLI/TUI (`--demo`, `--once`, `--remote`, `--scan-repo`, `--page`, `--export-json`, `--export-md`).
 - [ ] **M2.46 Session insight & live sidetrack detector (on wadachi)** — planned.
 - [ ] **M2.5 Agent slice (Unix socket, `tuifana mcp`, cherry-picked views, `tuifana pop`)** — planned.
 - [ ] **Attention engine, hooks, before-and-after check, and `tuifana-classify`** — planned.
@@ -88,4 +94,21 @@ M2.4 measured numbers on this host:
   SIGKILL (kill -9) durability during live tuifana listen (1 sample / 10 ms):
     debug: 141 ms lost window (125/139 persisted); release: 142 ms lost window (125/139 persisted) — gate <= 1,000 ms
     post-restart ingest against same WAL DB: 10/10 new samples persisted alongside all pre-crash samples
+```
+
+### M2.45 Gate (Standalone Work, Notes, Custom Classes, Safe Git Facts, Multi-Machine, and fresh-clone verification)
+
+```text
+cargo fmt --check: exit 0
+cargo clippy --all-targets -- -D warnings: exit 0
+fresh clone (target/repro, separate CARGO_TARGET_DIR):
+  cargo test: 106/106 passed (0 failed)
+M2.45 measured numbers on this host:
+  kill -9 loop (25 consecutive SIGKILLs right after stdout confirmation): 25/25 confirmed notes persisted (0 lost)
+  5,000-row virtualized scroll at 140x36 (budget < 16.0 ms):
+    release: sort=0.31 ms, scroll p50=0.278 ms, scroll max=0.578 ms
+    debug:   sort=0.55 ms, scroll p50=3.315 ms, scroll max=4.904 ms
+  class rename (30 work items across 2 renames): 30/30 assignments preserved by stable ID
+  person's confirmed class across 1,000 adversarial reclassify runs: 0/1,000 overwritten
+  malicious git repo fixture (fsmonitor, hooksPath, pager, diff.external, textconv, filter clean/smudge): 0 commands executed
 ```
