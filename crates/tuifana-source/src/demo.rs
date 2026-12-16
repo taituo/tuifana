@@ -713,6 +713,65 @@ pub fn demo_table_frames() -> Vec<DataFrame> {
     vec![df]
 }
 
+/// Build the demo `piechart` panel (donut showing request distribution by region).
+#[must_use]
+pub fn demo_piechart_panel() -> Panel {
+    let mut panel = Panel::new(8, "Traffic Share by Region", PanelType::PieChart);
+    panel.grid_pos = GridPos {
+        x: 0,
+        y: 32,
+        w: 12,
+        h: 8,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:region_traffic".to_owned()),
+        legend_format: None,
+        interval: None,
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:region_traffic"}),
+    }];
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            unit: Some("reqps".to_owned()),
+            decimals: Some(0),
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
+    };
+    panel.options = json!({ "pieType": "donut" });
+    panel
+}
+
+/// Deterministic frames for `piechart` (5 regions).
+#[must_use]
+pub fn demo_piechart_frames() -> Vec<DataFrame> {
+    let mut df = DataFrame::new("regions");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::string(
+        "Region",
+        vec![
+            Some("eu-north-1".to_owned()),
+            Some("us-east-1".to_owned()),
+            Some("eu-central-1".to_owned()),
+            Some("ap-northeast-1".to_owned()),
+            Some("sa-east-1".to_owned()),
+        ],
+    ));
+    df.fields.push(Field::number(
+        "Requests",
+        vec![
+            Some(4820.0),
+            Some(3940.0),
+            Some(2180.0),
+            Some(1460.0),
+            Some(600.0),
+        ],
+    ));
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -745,6 +804,7 @@ pub fn demo_dashboard() -> Dashboard {
             demo_row_panel(101, "Status, Distribution & Tables", 24),
             demo_status_history_panel(),
             demo_table_panel(),
+            demo_piechart_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),
@@ -768,6 +828,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
         "demo:service_states" => demo_state_timeline_frames(range),
         "demo:probe_history" => demo_status_history_frames(range),
         "demo:service_slo_table" => demo_table_frames(),
+        "demo:region_traffic" => demo_piechart_frames(),
         _ => demo_timeseries_frames(range),
     }
 }

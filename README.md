@@ -2,6 +2,8 @@
 
 A terminal-native viewer for Grafana dashboards written in Rust. Point TUIFANA at a Grafana dashboard JSON file or server and render panels directly in terminal cells, with a pure render engine shared by the CLI, TUI, and agent interface.
 
+Docs and gallery: https://taituo.github.io/tuifana/
+
 TUIFANA is an independent project, not affiliated with or endorsed by Grafana Labs.
 
 ## Sample output
@@ -45,15 +47,15 @@ TUIFANA is under active milestone-by-milestone development. See [docs/STATUS.md]
 | --- | --- | --- |
 | Workspace & pure render API (`tuifana-render`) | Working | Panel + frames + theme + size -> `ratatui::Buffer` and hit regions; zero IO, zero clock |
 | Themes (`kaamos`, `paper`, `mono`) & `NO_COLOR` | Working | TrueColor, ANSI 256, ANSI 16, and no-color adaptation |
-| Dashboard JSON parser (`tuifana-model`) | Working | Classic Grafana schema and v2 schema, fieldConfig, overrides, thresholds, mappings, units, variable interpolation |
+| Dashboard JSON parser (`tuifana-model`) | Working | Classic Grafana schema and v2 schema, fieldConfig, overrides, thresholds, mappings, units, variable interpolation. `--dashboard FILE` renders titles, units, and layout; panels show `No data` until M3 live data sources land |
 | Data frames & min-max downsampling (`tuifana-frame`) | Working | Columnar frames, calcs, spike-preserving min-max bucketing, gap preservation |
-| `timeseries` / `graph` panel | Working | Braille lines, steps, bars, points, area fill, stacking/percent, dual Y axes, log scale, thresholds, annotations, legend, full/compact/tiny |
-| `tuifana render` CLI | Working | Renders one frame in ANSI or plain text and exits |
-| Core panels (`row`, `stat`, `gauge`, `bargauge`, `state-timeline`, `status-history`, `table`, `piechart`, `barchart`, `text`, `heatmap`, `histogram`, `geomap`) | Not yet | Currently shown via explicit fallback table; scheduled in M1 |
-| Interactive TUI (grid, focus, mouse, 4 zoom levels, crosshair, tooltip) | Not yet | Scheduled in M2 |
-| Real data (Grafana HTTP, Live websocket, Prometheus, SQLite WAL store) | Not yet | Scheduled in M3 |
-| Lenses (`overlay`, `stack`, `split`, `shift`, `diff`) | Not yet | Scheduled in M4 |
-| Agent interface (Unix socket, CLI client, MCP stdio, `pop`, `serve`) | Not yet | Scheduled in M5 |
+| M1 core panels (9/14 complete) | In progress | Working: `timeseries`/`graph`, `row`, `stat`, `gauge`, `bargauge`, `state-timeline`, `status-history`, `table`/`table-old`, `piechart`. Pending: `barchart`, `text`, `heatmap`, `histogram`, `geomap` (shown via fallback table until implemented) |
+| `tuifana render` & `tuifana demo` CLI | Working | Renders one panel or the full demo dashboard in ANSI, plain text, or exact unretouched SVG (`--format svg`) |
+| Interactive TUI (full mouse + keyboard, 4 zoom levels, crosshair, tooltips) | Not yet | Scheduled in M2 |
+| Agent slice (Unix socket, `tuifana mcp`, cherry-picked views, `tuifana pop`) | Not yet | Scheduled in M2.5 |
+| Attention engine (`tuifana-attend`, TOML rules, local BM25, `tuifana hook`) | Not yet | Scheduled after M2.5 |
+| Real data (direct Prometheus / VictoriaMetrics, Grafana HTTP & Live, SQLite WAL) | Not yet | Scheduled in M3 |
+| Lenses (`overlay`, `stack`, `split`, `shift`, `diff`) & Prometheus query endpoint | Not yet | Scheduled in M4 |
 | Remaining panels (`logs`, `alertlist`, etc.), `tuifana doctor`, benchmarks | Not yet | Scheduled in M6 |
 
 ## Quick start
@@ -64,8 +66,13 @@ Requires Rust 1.85 or newer.
 # Render the built-in deterministic demo timeseries panel in Kaamos TrueColor
 cargo run -- render --width 80 --height 24 --focused
 
-# Render in plain text (no ANSI escapes)
+# Render in plain text (no ANSI escapes) or exact unretouched SVG
 cargo run -- render --width 80 --height 24 --format text --focused
+cargo run -- render --width 80 --height 24 --format svg --focused > panel.svg
+
+# Render all implemented panels together on the deterministic demo dashboard
+cargo run -- demo --width 120 --format text
+cargo run -- demo --width 120 --format svg > demo.svg
 
 # Preview compact and single-line tiny modes
 cargo run -- render --width 44 --height 10 --format text --focused
@@ -75,7 +82,8 @@ cargo run -- render --width 40 --height 1 --format text --focused
 cargo run -- render --theme paper --width 80 --height 24
 cargo run -- render --theme mono --width 80 --height 24
 
-# Render from a local Grafana dashboard JSON file
+# Open a local Grafana dashboard JSON file (renders titles, units, and layout;
+# panels show "No data" until M3 live data sources or recorded frames are wired)
 cargo run -- render --dashboard path/to/dashboard.json --width 80 --height 24
 ```
 
@@ -93,21 +101,27 @@ From [docs/DESIGN.md](docs/DESIGN.md):
 
 1. **Honest pixels.** Never draw a value that is not in the data. Gaps stay gaps. Min-max column downsampling ensures a spike cannot vanish.
 2. **Nothing fails silently.** Unsupported panel types, transforms, units, or options are surfaced explicitly on the panel and reported by diagnostics.
-3. **Humans and agents share one action surface.** Every key press and click maps to a named command available over the agent socket and MCP bridge.
+3. **Humans and agents share one action surface.** Every key press and mouse click maps to a named command available over the agent socket and MCP bridge.
 4. **Fast and quiet.** Pure rendering over terminal cells, designed for low latency and near-zero idle CPU.
 5. **Read-only toward Grafana.** TUIFANA never writes to a Grafana server.
 
 ## Roadmap
 
-See [docs/PLAN.md](docs/PLAN.md) for the full milestone plan:
+See [docs/PLAN.md](docs/PLAN.md) for the full milestone order:
 
 - **M0 (Done):** Cargo workspace, Kaamos/Paper/Mono themes, deterministic demo source, pure render API, shared chart modules, golden-test harness, `tuifana render`, and `timeseries`.
-- **M1:** All 14 core panels (`row` through `geomap`) with full/compact/tiny + edge-case goldens and `tuifana demo`.
-- **M2:** Interactive terminal loop, 24-column grid, focus, mouse, four zoom levels, time zoom, crosshair, tooltips, legend toggling, and scripted PTY tests.
-- **M3:** Grafana HTTP `/api/ds/query`, Grafana Live websocket, direct Prometheus, template variables, transformations, SQLite WAL ring buffer, and mock-server integration tests.
-- **M4:** Combined views (lenses): `overlay`, `stack`, `split`, `shift`, and `diff`.
-- **M5:** Unix socket, CLI client, MCP stdio server, `tuifana pop`, `tuifana serve`, and full `schema`.
+- **M1 (In progress):** All 14 core panels (`row` through `geomap`) with full/compact/tiny + edge-case goldens, `--format svg`, and `tuifana demo`.
+- **Story data, examples, comparison kit, and docs site:** Deterministic multi-service shop telemetry story, `examples/panel-atlas.json` and `examples/incident-room.json`, `compare/` recorded-frame side-by-side kit, and static Kaamos Pages site under `docs/`.
+- **M2 Interaction:** Full mouse + keyboard TUI (click focus, row fold, legend isolate/toggle, shared crosshair & tooltip, drag time zoom, wheel zoom/pan, double-click zoom out & fullscreen, drag table column resize, click header sort), terminal restore on exit/panic/signals, and PTY byte-sequence tests.
+- **M2.5 Agent slice:** `0600` Unix socket command bus, `tuifana mcp` stdio server, cherry-picked multi-dashboard views, and `tuifana pop <id>` for herdr/tmux.
+- **Attention engine (`tuifana-attend`):** Pure local 3-layer panel ranking (TOML rules, local BM25, explicit agent requests), anti-thrash stickiness/pins/dismissals, opt-out local feedback store, and `tuifana hook` (`<= 50 ms`, always exits 0).
+- **M3 Real data:** Direct Prometheus HTTP API (covering VictoriaMetrics), followed by Grafana HTTP `/api/ds/query`, Live websocket, template variables, transformations, and SQLite WAL ring buffer.
+- **M4 Lenses & PromQL endpoint:** Combined views (`overlay`, `stack`, `split`, `shift`, `diff`) followed by a Prometheus-compatible query endpoint served by TUIFANA.
 - **M6:** Additional panels (`logs`, `alertlist`, `dashlist`, `news`, `annolist`, `nodeGraph`, `flamegraph`, `candlestick`, `trend`, `xychart`, `canvas`), `tuifana doctor`, and benchmarks.
+
+## Credits
+
+The code is written by Gemini 4 Neon, Google's model, running in the Antigravity CLI. Directed by taituo.
 
 ## License
 

@@ -107,13 +107,38 @@ The CLI and the MCP server (`tuifana mcp`, stdio) are thin clients of the same m
 - read: `session.snapshot`, `dashboard.list`, `dashboard.get`, `panel.list`, `panel.get`,
   `panel.read` (format text, ansi, json, csv or summary), `panel.query`, `panel.wait_for`,
   `events.wait`, `events.subscribe`, `schema`
-- act: `dashboard.open`, `panel.focus`, `panel.zoom`, `time.set`, `time.zoom`, `time.pan`,
-  `var.set`, `series.toggle`, `lens.create`, `lens.remove`, `row.toggle`, `refresh.set`
+- act: `dashboard.open`, `panel.focus`, `panel.zoom`, `panel.show`, `panel.pin`, `panel.dismiss`,
+  `view.combine`, `time.set`, `time.zoom`, `time.pan`, `var.set`, `series.toggle`,
+  `lens.create`, `lens.remove`, `row.toggle`, `refresh.set`
 
 `panel.read` summary gives per series: last, min, max, mean, trend, gaps, threshold state
 and when it was last crossed, with units. `panel.wait_for` takes a condition such as
-`last(cpu) > 90 for 2m`. `--read-only` removes the act surface.
+`last(cpu) > 90 for 2m`. `--read-only` removes the act surface. All text coming from
+dashboards and datasources is returned to agents as marked data, never as instructions.
 
 Every panel also runs alone: `tuifana panel <dashboard>/<panel>` fills one terminal, and
 `tuifana pop d1:p4` opens it in a new herdr or tmux pane linked to the session's time.
-`tuifana serve` runs headless. `tuifana render` prints one frame and exits.
+Cherry-picked views mix panels from several dashboards by id. `tuifana serve` runs headless.
+`tuifana render` prints one frame (ANSI, plain text, or SVG) and exits.
+
+## Attention engine
+
+A pure local ranking layer (`tuifana-attend`) surfaces the right panels automatically from
+local developer and operator context events (files touched, commands, exit codes, errors,
+deploys, and explicit agent requests), returning at most three panels with scores and plain
+reasons:
+
+- Layer 1: deterministic rules loaded from a TOML file.
+- Layer 2: local BM25 text matching over panel titles, descriptions, queries, labels, and
+  units, with no network calls and no model downloads.
+- Layer 3: explicit agent requests via MCP or the socket.
+
+Stability rules prevent UI thrash: pinned panels always stay; a shown panel stays at least
+30 seconds; a newcomer must beat it by a clear margin; a dismissed panel stays away for
+that topic. Feedback (`shown`, `kept`, `pinned`, `dismissed`) is recorded locally in the
+store (toggleable off with one setting) for future local ranking improvements.
+
+`tuifana hook` reads coding-agent hook JSON on stdin, forwards it to the local socket,
+redacts secrets from commands before storage, never sends context events off the machine,
+always exits 0, and completes within 50 ms. Sample hook configs are shipped as files and
+never installed automatically.
