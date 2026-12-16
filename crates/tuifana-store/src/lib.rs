@@ -3,10 +3,16 @@
 //! Rule: one writer.
 
 pub mod metrics;
+pub mod work;
 
 pub use metrics::{
     BatchWriteStats, DEFAULT_MAX_BYTES, DEFAULT_RETENTION_MS, IngestSample, METRICS_SCHEMA_VERSION,
     MetricsStore, SampleValue, SeriesKey, SeriesMeta, StoreConfig, StoreError,
+};
+pub use work::{
+    AutoPage, ChangeLogEntry, ClassSuggestion, ColorRule, DEFAULT_CLASS_CONFIDENCE_THRESHOLD, Note,
+    NoteAuthor, NoteLink, ReclassifyPreviewEntry, SavedView, WORK_SCHEMA_VERSION, WorkClass,
+    WorkExportBundle, WorkItem, WorkItemKind, WorkStore, WorkStoreError,
 };
 
 use std::collections::HashMap;
