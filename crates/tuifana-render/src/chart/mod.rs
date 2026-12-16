@@ -151,3 +151,22 @@ pub fn norm_to_cell_y(norm: f64, cell_h: usize) -> usize {
     let y = ((1.0 - clamped) * ((cell_h - 1) as f64)).round() as usize;
     y.min(cell_h - 1)
 }
+
+/// Map normalized `[0.0, 1.0]` value to vertical eighth-cell units measured upward from
+/// the bottom edge of a `cell_h`-tall plot, aligned identically with `norm_to_cell_y`.
+///
+/// Cell row `cy` (0 = top, `cell_h - 1` = bottom) has its vertical midline at
+/// `(cell_h - 1 - cy) * 8 + 4`. Therefore `norm = 0.0` maps to `4` (the midline of the
+/// bottom `0 ┤` tick row) and `norm = 1.0` maps to `(cell_h - 1) * 8 + 4` (the midline
+/// of the top `max ┤` tick row).
+#[must_use]
+pub fn norm_to_eighth_y(norm: f64, cell_h: usize) -> usize {
+    if cell_h == 0 {
+        return 0;
+    }
+    if cell_h == 1 {
+        return (norm.clamp(0.0, 1.0) * 8.0).round() as usize;
+    }
+    let clamped = norm.clamp(0.0, 1.0);
+    (4.0 + clamped * ((cell_h - 1) * 8) as f64).round() as usize
+}

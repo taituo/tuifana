@@ -186,6 +186,25 @@ impl BrailleCanvas {
         }
     }
 
+    /// Return `true` if any cell inside `[cx0..cx0+w, cy0..cy0+h)` contains painted braille dots.
+    #[must_use]
+    pub fn rect_has_dots(&self, cx0: usize, cy0: usize, w: usize, h: usize) -> bool {
+        let x1 = cx0.saturating_add(w).min(self.cell_w);
+        let y1 = cy0.saturating_add(h).min(self.cell_h);
+        for cy in cy0..y1 {
+            for cx in cx0..x1 {
+                if self
+                    .cells
+                    .get(cy * self.cell_w + cx)
+                    .is_some_and(|c| c.bits != 0)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// Blit the canvas cleanly into `buf` at `area` with `default_bg`.
     pub fn paint(&self, buf: &mut Buffer, area: Rect, default_bg: Color, no_color: bool) {
         let mut utf8 = [0u8; 4];

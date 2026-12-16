@@ -12,7 +12,8 @@ use ratatui::style::{Color, Modifier, Style};
 use std::f64::consts::{FRAC_PI_2, TAU};
 use tuifana_frame::{CalcKind, FieldKind, summarize_values};
 use tuifana_model::{
-    FieldConfig, Rgb, format_value, parse_color_spec, resolve_field_config, sanitize_terminal_text,
+    FieldConfig, Rgb, format_value, format_values_auto, parse_color_spec, resolve_field_config,
+    sanitize_terminal_text,
 };
 
 struct PieSlice {
@@ -114,8 +115,13 @@ pub fn render_piechart(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
     // Split body into pie canvas (left) and legend (right) when wide, else pie top / legend bottom.
     let legend_right = body.width >= 38 && body.height >= 5;
     let (pie_rect, legend_rect) = if legend_right {
-        let pie_w = ((body.height as usize) * 2 + 4).clamp(12, usize::from(body.width) / 2) as u16;
-        let leg_x = body.x.saturating_add(pie_w).saturating_add(2);
+        let pie_w = ((body.height as usize) * 2 + 2).clamp(12, usize::from(body.width) / 2) as u16;
+        let gap = if body.width.saturating_sub(pie_w) >= 38 {
+            2
+        } else {
+            1
+        };
+        let leg_x = body.x.saturating_add(pie_w).saturating_add(gap);
         let leg_w = body.right().saturating_sub(leg_x);
         (
             Rect::new(body.x, body.y, pie_w, body.height),
@@ -239,6 +245,24 @@ fn collect_slices(
         ));
     }
 
+    let default_unit = input.panel.field_config.defaults.unit.as_deref();
+    let default_decimals = input.panel.field_config.defaults.decimals;
+    let uniform_unit = raw_slices
+        .iter()
+        .all(|(_, _, c)| c.unit.as_deref() == default_unit && c.decimals == default_decimals);
+    let batch_formatted: Vec<String> = if uniform_unit {
+        let vals: Vec<f64> = raw_slices.iter().map(|(_, v, _)| *v).collect();
+        format_values_auto(&vals, default_unit, default_decimals)
+            .into_iter()
+            .map(|f| f.text)
+            .collect()
+    } else {
+        raw_slices
+            .iter()
+            .map(|(_, v, cfg)| format_value(*v, cfg.unit.as_deref(), cfg.decimals).text)
+            .collect()
+    };
+
     let mut visible_total = 0.0_f64;
     let mut slices = Vec::with_capacity(raw_slices.len());
     for (idx, (name, value, cfg)) in raw_slices.iter().enumerate() {
@@ -252,12 +276,16 @@ fn collect_slices(
             visible_total += *value;
         }
         let rgb = resolve_slice_rgb(cfg, idx, input.theme);
+        let formatted = batch_formatted
+            .get(idx)
+            .cloned()
+            .unwrap_or_else(|| format_value(*value, cfg.unit.as_deref(), cfg.decimals).text);
         slices.push(PieSlice {
             index: idx,
             name: name.clone(),
             value: *value,
             percent: 0.0,
-            formatted: format_value(*value, cfg.unit.as_deref(), cfg.decimals).text,
+            formatted,
             color: input.theme.adapt_rgb(rgb),
             hidden,
         });

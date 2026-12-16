@@ -735,7 +735,7 @@ pub fn demo_piechart_panel() -> Panel {
     panel.field_config = FieldConfigSource {
         defaults: FieldConfig {
             unit: Some("reqps".to_owned()),
-            decimals: Some(0),
+            decimals: None,
             ..FieldConfig::default()
         },
         overrides: Vec::new(),
@@ -794,7 +794,7 @@ pub fn demo_barchart_panel() -> Panel {
     panel.field_config = FieldConfigSource {
         defaults: FieldConfig {
             unit: Some("reqps".to_owned()),
-            decimals: Some(0),
+            decimals: None,
             ..FieldConfig::default()
         },
         overrides: Vec::new(),

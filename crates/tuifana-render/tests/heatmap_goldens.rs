@@ -68,3 +68,24 @@ fn heatmap_goldens_full_compact_tiny_mono_and_edges() {
 
     common::assert_panel_edge_goldens("heatmap", &panel);
 }
+
+#[test]
+fn heatmap_shows_color_scale_when_room_allows() {
+    let panel = demo_heatmap_panel();
+    let range = demo_time_range();
+    let frames = demo_heatmap_frames(range);
+    let theme = Theme::kaamos();
+    // Matches the compact size inside `tuifana demo --width 130` (42x11).
+    let out = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &frames,
+        theme: &theme,
+        size: Size::new(42, 11),
+        context: RenderContext::default(),
+    });
+    let txt = out.to_plain_text();
+    assert!(
+        txt.contains("0 ██") && txt.contains(" 120"),
+        "expected heatmap colour scale legend with lowest and highest values:\n{txt}"
+    );
+}

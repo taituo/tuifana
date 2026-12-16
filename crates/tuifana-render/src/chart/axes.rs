@@ -146,7 +146,29 @@ pub fn paint_time_x_axis(
     }
 }
 
+/// Check whether all category labels fit on a single row without truncation or collision.
+#[must_use]
+pub fn category_labels_fit_single_row(plot_width: u16, labels: &[(u16, String)]) -> bool {
+    let mut last_right: u16 = 0;
+    for (idx, (col, text)) in labels.iter().enumerate() {
+        let lw = text_width(text) as u16;
+        if lw > plot_width {
+            return false;
+        }
+        let mut start_x = col.saturating_sub(lw / 2);
+        if start_x.saturating_add(lw) > plot_width {
+            start_x = plot_width.saturating_sub(lw);
+        }
+        if idx > 0 && start_x < last_right.saturating_add(1) {
+            return false;
+        }
+        last_right = start_x.saturating_add(lw);
+    }
+    true
+}
+
 /// Paint evenly distributed category labels along a bottom X axis (for barchart/histogram).
+/// Shortens labels to fit their bar slots when narrow, and marks any still-omitted labels with `+N`.
 pub fn paint_category_x_axis(
     buf: &mut Buffer,
     plot_area: Rect,
@@ -156,10 +178,36 @@ pub fn paint_category_x_axis(
     labels: &[(u16, String)],
     theme: &Theme,
 ) {
+    paint_category_x_axis_rows(
+        buf,
+        plot_area,
+        x_top,
+        show_rule,
+        has_left_axis,
+        labels,
+        1,
+        theme,
+    );
+}
+
+/// Paint evenly distributed category labels across `label_rows` (1 or 2 staggered rows).
+/// Never silently drops a category label: first fits full text, then shortens each label
+/// cleanly to its slot width, and if any label still cannot fit, prints a `+N` marker.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_category_x_axis_rows(
+    buf: &mut Buffer,
+    plot_area: Rect,
+    x_top: u16,
+    show_rule: bool,
+    has_left_axis: bool,
+    labels: &[(u16, String)],
+    label_rows: u16,
+    theme: &Theme,
+) {
     let ridge = theme.ridge_style();
     let fog = theme.fog_style();
 
-    let label_y = if show_rule {
+    let label_y0 = if show_rule {
         if has_left_axis && plot_area.x > 0 {
             set_cell(buf, plot_area.x.saturating_sub(1), x_top, "└", ridge);
         }
@@ -177,22 +225,77 @@ pub fn paint_category_x_axis(
         x_top
     };
 
-    let mut last_right: u16 = 0;
+    if labels.is_empty() || plot_area.width == 0 {
+        return;
+    }
+
+    let rows = usize::from(label_rows.clamp(1, 2));
+    let mut row_last_right = [0u16; 2];
+    let mut omitted = 0usize;
+
     for (idx, (col, text)) in labels.iter().enumerate() {
-        let lw = (text_width(text) as u16).min(plot_area.width / 2).max(1);
-        let center_x = plot_area.x.saturating_add(*col);
-        let mut start_x = center_x.saturating_sub(lw / 2);
-        if start_x < plot_area.x {
-            start_x = plot_area.x;
-        }
-        if start_x.saturating_add(lw) > plot_area.right() {
-            start_x = plot_area.right().saturating_sub(lw);
-        }
-        if idx > 0 && start_x < last_right.saturating_add(1) {
+        let r = idx % rows;
+        let label_y = label_y0.saturating_add(r as u16);
+
+        // Compute horizontal slot budget from neighboring labels on the SAME row.
+        let prev_center = if idx >= rows {
+            labels.get(idx - rows).map(|(c, _)| *c)
+        } else {
+            None
+        };
+        let next_center = labels.get(idx + rows).map(|(c, _)| *c);
+        let row_prev_right = row_last_right.get(r).copied().unwrap_or(0);
+        let slot_left_rel = prev_center
+            .map_or(0, |pc| pc.saturating_add(*col).div_ceil(2))
+            .max(row_prev_right.saturating_sub(plot_area.x));
+        let slot_right_rel = next_center.map_or(plot_area.width, |nc| {
+            let mid = col.saturating_add(nc) / 2;
+            mid.min(plot_area.width)
+        });
+
+        let full_w = text_width(text) as u16;
+        let max_slot_w = slot_right_rel.saturating_sub(slot_left_rel);
+        // Leave 1 column of breathing room before the next label on the same row.
+        let budget = if next_center.is_some() {
+            max_slot_w.saturating_sub(1)
+        } else {
+            max_slot_w
+        };
+        if budget < 2 {
+            omitted += 1;
             continue;
         }
-        let avail = plot_area.right().saturating_sub(start_x);
-        let written = write_text(buf, start_x, label_y, avail.min(lw), text, fog);
-        last_right = start_x.saturating_add(written);
+        let target_w = full_w.min(budget);
+        let center_x = plot_area.x.saturating_add(*col);
+        let min_x = plot_area.x.saturating_add(slot_left_rel);
+        let max_x = plot_area
+            .x
+            .saturating_add(slot_left_rel.saturating_add(budget))
+            .saturating_sub(target_w);
+        let start_x = center_x
+            .saturating_sub(target_w / 2)
+            .clamp(min_x, max_x.max(min_x));
+        let avail = plot_area.right().saturating_sub(start_x).min(target_w);
+        if avail < 2 {
+            omitted += 1;
+            continue;
+        }
+        let written = write_text(buf, start_x, label_y, avail, text, fog);
+        if let Some(slot) = row_last_right.get_mut(r) {
+            *slot = start_x.saturating_add(written).saturating_add(1);
+        }
+    }
+
+    if omitted > 0 {
+        let badge = format!("+{omitted}");
+        let bw = text_width(&badge) as u16;
+        write_text_right(
+            buf,
+            plot_area.right(),
+            label_y0,
+            bw.min(plot_area.width),
+            &badge,
+            theme.ember_style(),
+        );
     }
 }

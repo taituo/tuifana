@@ -84,3 +84,28 @@ fn table_goldens_full_compact_tiny_filter_and_edges() {
 
     common::assert_panel_edge_goldens("table", &panel);
 }
+
+#[test]
+fn narrow_table_fits_priority_columns_before_hiding() {
+    let panel = demo_table_panel();
+    let frames = demo_table_frames();
+    let theme = Theme::kaamos();
+    let out = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &frames,
+        theme: &theme,
+        size: Size::new(29, 10),
+        context: RenderContext::default(),
+    });
+    let txt = out.to_plain_text();
+    assert!(txt.contains("Service"), "missing Service:\n{txt}");
+    assert!(txt.contains("p99"), "missing p99:\n{txt}");
+    assert!(txt.contains("Errors"), "missing Errors:\n{txt}");
+    assert!(txt.contains("checkout"), "missing checkout:\n{txt}");
+    assert!(txt.contains("142.3 ms"), "missing p99 value:\n{txt}");
+    assert!(txt.contains("2.14%"), "missing Errors value:\n{txt}");
+    assert!(
+        txt.contains("+2c"),
+        "expected +2c badge for 2 remaining cols:\n{txt}"
+    );
+}

@@ -1,6 +1,6 @@
 # TUIFANA
 
-A terminal-native viewer for Grafana dashboards written in Rust. Point TUIFANA at a Grafana dashboard JSON file or server and render panels directly in terminal cells, with a pure render engine shared by the CLI, TUI, and agent interface.
+A terminal-native viewer for Grafana dashboards written in Rust. Today TUIFANA renders built-in deterministic demo telemetry and local Grafana dashboard JSON files directly in terminal cells, with a pure render engine shared by the CLI, TUI, and agent interface; live Prometheus and Grafana servers arrive in M3.
 
 Docs and gallery: https://taituo.github.io/tuifana/
 
@@ -49,7 +49,7 @@ TUIFANA is under active milestone-by-milestone development. See [docs/STATUS.md]
 | Themes (`kaamos`, `paper`, `mono`) & `NO_COLOR` | Working | TrueColor, ANSI 256, ANSI 16, and no-color adaptation |
 | Dashboard JSON parser (`tuifana-model`) | Working | Classic Grafana schema and v2 schema, fieldConfig, overrides, thresholds, mappings, units, variable interpolation. `--dashboard FILE` renders titles, units, and layout; panels show `No data` until M3 live data sources land |
 | Data frames & min-max downsampling (`tuifana-frame`) | Working | Columnar frames, calcs, spike-preserving min-max bucketing, gap preservation |
-| M1 core panels (9/14 complete) | In progress | Working: `timeseries`/`graph`, `row`, `stat`, `gauge`, `bargauge`, `state-timeline`, `status-history`, `table`/`table-old`, `piechart`. Pending: `barchart`, `text`, `heatmap`, `histogram`, `geomap` (shown via fallback table until implemented) |
+| M1 core panels (12/14 complete) | In progress | Working: `timeseries`/`graph`, `row`, `stat`, `gauge`, `bargauge`, `state-timeline`, `status-history`, `table`/`table-old`, `piechart`, `barchart`, `text`, `heatmap`. Pending: `histogram`, `geomap` (shown via fallback table until implemented) |
 | `tuifana render` & `tuifana demo` CLI | Working | Renders one panel or the full demo dashboard in ANSI, plain text, or exact unretouched SVG (`--format svg`) |
 | Interactive TUI (full mouse + keyboard, 4 zoom levels, crosshair, tooltips) | Not yet | Scheduled in M2 |
 | Agent slice (Unix socket, `tuifana mcp`, cherry-picked views, `tuifana pop`) | Not yet | Scheduled in M2.5 |

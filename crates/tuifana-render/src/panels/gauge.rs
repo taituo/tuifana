@@ -1,7 +1,7 @@
 //! Gauge panel renderer: braille arc with outer threshold ring, centered value in
 //! big digits, multi-series grid, and Tiny 1-line adaptation.
 
-use crate::big_digits::{choose_digit_size, paint_big_text};
+use crate::big_digits::{DigitSize, measure_big_width, paint_big_text};
 use crate::canvas::BrailleCanvas;
 use crate::chrome::{ChromeLayout, paint_empty_state, paint_error_body, paint_panel_chrome};
 use crate::output::{PanelRenderInput, PanelRenderOutput, SizeClass};
@@ -322,11 +322,12 @@ fn paint_single_gauge(
     let pw = canvas.pixel_width() as f64;
     let ph = canvas.pixel_height() as f64;
     let cx = (pw - 1.0) / 2.0;
-    // Place center so the symmetric 210° arch (195° down to -15°) sits balanced with level ends.
-    let cy = ph * 0.64;
-    let max_r = (pw * 0.45)
-        .min(cy * 0.90)
-        .min((ph - cy - 1.5) / 0.28)
+    // Place center so the symmetric 210° arch fills the tile cleanly and leaves generous
+    // room inside its lower mouth for 3-row Medium (or 5-row Large) big digits.
+    let cy = ph * 0.60;
+    let max_r = (pw * 0.48)
+        .min(cy * 0.97)
+        .min((ph - cy - 1.0) / 0.28)
         .max(4.0);
 
     // Symmetric 210° sweep: 195° (bottom-left) clockwise over 90° (top) to -15° (bottom-right).
@@ -340,10 +341,10 @@ fn paint_single_gauge(
     let steps = (max_r * 10.0).clamp(160.0, 600.0) as usize;
     let has_ring = show_ring && max_r >= 11.0 && !item.config.thresholds.steps.is_empty();
     let ring_r = max_r;
-    // Keep a clean >= 3.2px gap between the thin outer threshold ring and the value arc so
-    // the ring never bleeds into the left/right ends of the value arc in shared braille cells.
-    let track_outer = if has_ring { max_r - 3.4 } else { max_r };
-    let track_thick = (max_r * 0.14).clamp(1.6, 2.8);
+    // Keep a >= 3.0px gap between the outer threshold ring and value arc while maximizing
+    // the open interior arch so 3-row Medium big digits fit cleanly without touching arc dots.
+    let track_outer = if has_ring { max_r - 3.0 } else { max_r };
+    let track_thick = (max_r * 0.125).clamp(1.6, 2.3);
     let track_inner = (track_outer - track_thick).max(2.0);
     // Clamp both arc ends to the same horizontal baseline so left and right tips are perfectly level.
     let end_y_limit = (cy + track_inner * 15.0_f64.to_radians().sin()).floor();
@@ -403,21 +404,8 @@ fn paint_single_gauge(
 
     canvas.paint(buf, arc_area, theme.ice(), theme.is_no_color());
 
-    // 3. Value centered inside the arc interior — sized generously to unlock Medium 3-row digits
-    //    when space permits without colliding with the arc dots.
-    let inner_cell_w = ((track_inner * 1.72) / 2.0).floor() as u16;
-    let inner_cell_h = ((track_inner * 1.05) / 4.0).floor().max(1.0) as u16;
-    let val_w = inner_cell_w.clamp(4, arc_area.width.saturating_sub(4).max(4));
-    let val_h = inner_cell_h.clamp(1, arc_area.height.saturating_sub(2).max(1));
-    let val_x = arc_area
-        .x
-        .saturating_add(arc_area.width.saturating_sub(val_w) / 2);
-    let val_y = arc_area
-        .y
-        .saturating_add(((cy / 4.0).round() as u16).saturating_sub(val_h / 2))
-        .min(arc_area.bottom().saturating_sub(val_h));
-    let val_rect = Rect::new(val_x, val_y, val_w, val_h);
-
+    // 3. Value centered inside the arc interior: prefer Large (5-row) or Medium (3-row)
+    //    big digits whenever they fit cleanly without colliding with any painted arc dot.
     let val_style = if theme.is_no_color() {
         Style::default().add_modifier(Modifier::BOLD)
     } else {
@@ -426,8 +414,15 @@ fn paint_single_gauge(
             .bg(theme.ice())
             .add_modifier(Modifier::BOLD)
     };
-    let dsize = choose_digit_size(&item.display_value, val_rect.width, val_rect.height);
-    paint_big_text(buf, val_rect, &item.display_value, dsize, val_style);
+    let ideal_center_row = (cy / 4.0).round() as u16;
+    paint_gauge_value(
+        buf,
+        &canvas,
+        arc_area,
+        ideal_center_row,
+        &item.display_value,
+        val_style,
+    );
 
     // 4. Bottom row: optional min / label + state glyph / max
     if label_h > 0 {
@@ -463,6 +458,136 @@ fn paint_single_gauge(
             theme.panel_surface_style(),
         );
     }
+}
+
+/// Find the largest big-digit representation of `text` that fits inside `arc_area`
+/// without overwriting any braille dot of the rendered gauge arc.
+fn paint_gauge_value(
+    buf: &mut Buffer,
+    canvas: &BrailleCanvas,
+    arc_area: Rect,
+    ideal_center_row: u16,
+    text: &str,
+    style: Style,
+) {
+    let aw = usize::from(arc_area.width);
+    let ah = usize::from(arc_area.height);
+    if aw == 0 || ah == 0 {
+        return;
+    }
+
+    // 1. Try full text in Large (5-row) then Medium (3-row) big digits.
+    for size in [DigitSize::Large, DigitSize::Medium] {
+        let h = usize::from(size.height());
+        if h > ah {
+            continue;
+        }
+        if crate::big_digits::choose_digit_size(text, arc_area.width, size.height()) != size {
+            continue;
+        }
+        let w = measure_big_width(text, size);
+        if let Some((rx, ry)) = find_clear_centered_box(canvas, aw, ah, w, h, ideal_center_row) {
+            let rect = Rect::new(
+                arc_area.x.saturating_add(rx as u16),
+                arc_area.y.saturating_add(ry as u16),
+                w as u16,
+                h as u16,
+            );
+            paint_big_text(buf, rect, text, size, style);
+            return;
+        }
+    }
+
+    // 2. If `text` splits cleanly into numeric body + short unit suffix (e.g. "64" + "%"),
+    //    try rendering the number in Medium 3-row digits with the compact unit right beside it.
+    if ah >= 3
+        && let Some((num_part, unit_part)) = split_numeric_and_unit(text)
+        && crate::big_digits::choose_digit_size(num_part, arc_area.width, 3) == DigitSize::Medium
+    {
+        let num_w = measure_big_width(num_part, DigitSize::Medium);
+        let unit_w = text_width(unit_part);
+        let total_w = num_w.saturating_add(unit_w);
+        if let Some((rx, ry)) =
+            find_clear_centered_box(canvas, aw, ah, total_w, 3, ideal_center_row)
+        {
+            let num_rect = Rect::new(
+                arc_area.x.saturating_add(rx as u16),
+                arc_area.y.saturating_add(ry as u16),
+                num_w as u16,
+                3,
+            );
+            paint_big_text(buf, num_rect, num_part, DigitSize::Medium, style);
+            let ux = num_rect.right();
+            let uy = num_rect.y.saturating_add(1);
+            write_text(buf, ux, uy, unit_w as u16, unit_part, style);
+            return;
+        }
+    }
+
+    // 3. Fallback: 1-row bold text centered inside the arc.
+    let tw = text_width(text).min(aw);
+    let (rx, ry) =
+        find_clear_centered_box(canvas, aw, ah, tw, 1, ideal_center_row).unwrap_or_else(|| {
+            let fallback_y = usize::from(ideal_center_row).min(ah.saturating_sub(1));
+            (aw.saturating_sub(tw) / 2, fallback_y)
+        });
+    let rect = Rect::new(
+        arc_area.x.saturating_add(rx as u16),
+        arc_area.y.saturating_add(ry as u16),
+        tw as u16,
+        1,
+    );
+    paint_big_text(buf, rect, text, DigitSize::Small, style);
+}
+
+fn find_clear_centered_box(
+    canvas: &BrailleCanvas,
+    aw: usize,
+    ah: usize,
+    w: usize,
+    h: usize,
+    ideal_center_row: u16,
+) -> Option<(usize, usize)> {
+    if w == 0 || h == 0 || w > aw || h > ah {
+        return None;
+    }
+    let rx = (aw - w) / 2;
+    let target_y = usize::from(ideal_center_row).saturating_sub(h / 2);
+    let max_y = ah - h;
+    // Prefer placements near the lower-center of the arch, scanning downward first (toward
+    // the open mouth of the 210° arch) before slightly upward, never colliding with arc dots.
+    let mut candidates: Vec<usize> = (0..=max_y).collect();
+    candidates.sort_by_key(|&y| {
+        let dist = y.abs_diff(target_y);
+        let upward_penalty = usize::from(y < target_y);
+        (dist, upward_penalty)
+    });
+    for y in candidates {
+        // Keep the value below the top rim (y >= 1 when ah >= 4).
+        if ah >= 4 && y == 0 {
+            continue;
+        }
+        if !canvas.rect_has_dots(rx, y, w, h) {
+            return Some((rx, y));
+        }
+    }
+    None
+}
+
+fn split_numeric_and_unit(text: &str) -> Option<(&str, &str)> {
+    let split_idx = text
+        .char_indices()
+        .find(|&(_, ch)| !matches!(ch, '0'..='9' | '.' | '-' | '+' | ','))
+        .map(|(i, _)| i)?;
+    if split_idx == 0 {
+        return None;
+    }
+    let num = text.get(..split_idx)?;
+    let unit = text.get(split_idx..)?.trim_start();
+    if unit.is_empty() || text_width(unit) > 4 {
+        return None;
+    }
+    Some((num, unit))
 }
 
 fn render_tiny_gauge(

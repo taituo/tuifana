@@ -33,6 +33,7 @@ struct TableCol<'a> {
     config: FieldConfig,
     mode: CellMode,
     width: u16,
+    min_width: u16,
     min_val: f64,
     max_val: f64,
 }
@@ -136,7 +137,7 @@ pub fn render_table(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
             );
             let mode = parse_cell_mode(&cfg);
             let (min_v, max_v) = compute_col_bounds(field, &cfg);
-            let width = estimate_col_width(&name, field, &cfg, mode);
+            let (width, min_width) = estimate_col_widths(&name, field, &cfg, mode);
             TableCol {
                 index: idx,
                 name,
@@ -144,6 +145,7 @@ pub fn render_table(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
                 config: cfg,
                 mode,
                 width,
+                min_width,
                 min_val: min_v,
                 max_val: max_v,
             }
@@ -197,11 +199,12 @@ pub fn render_table(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
     let body = chrome.body;
     let theme = input.theme;
 
-    // Horizontal column scrolling & proportional fitting into `body.width`
+    // Horizontal column scrolling & priority-based fitting into `body.width`
     let scroll_col = view
         .map_or(0, |v| v.scroll_col)
         .min(cols.len().saturating_sub(1));
-    let (visible_cols, hidden_right_cols) = fit_columns(&mut cols, scroll_col, body.width);
+    let (visible_cols, hidden_cols, col_sep) =
+        fit_columns(&mut cols, scroll_col, sort_col, body.width);
 
     // Determine header, footer, and data row layout
     let footer_calc = parse_footer_calc(&input.panel.options);
@@ -266,25 +269,47 @@ pub fn render_table(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
                 column_name: col.name.clone(),
             },
         });
-        cx = cx.saturating_add(col.width).saturating_add(2);
+        cx = cx.saturating_add(col.width).saturating_add(col_sep);
     }
 
-    if hidden_right_cols > 0 {
-        let badge = format!("+{hidden_right_cols}c");
-        write_text_right(
-            &mut buffer,
-            body.right(),
-            body.y,
-            text_width(&badge) as u16,
-            &badge,
-            theme.ember_style(),
-        );
-    }
+    let used_hdr_w = cx.saturating_sub(body.x).saturating_sub(col_sep);
 
     if show_header_rule {
         let rule_y = body.y.saturating_add(1);
         for x in body.left()..body.right() {
             set_cell(&mut buffer, x, rule_y, "─", theme.ridge_style());
+        }
+    }
+
+    if hidden_cols > 0 {
+        let badge = format!("+{hidden_cols}c");
+        let bw = text_width(&badge) as u16;
+        let badge_y = if used_hdr_w.saturating_add(bw).saturating_add(1) <= body.width {
+            body.y
+        } else if show_header_rule {
+            body.y.saturating_add(1)
+        } else {
+            body.y
+        };
+        if badge_y > body.y {
+            let spaced = format!(" {badge}");
+            write_text_right(
+                &mut buffer,
+                body.right(),
+                badge_y,
+                text_width(&spaced) as u16,
+                &spaced,
+                theme.ember_style(),
+            );
+        } else {
+            write_text_right(
+                &mut buffer,
+                body.right(),
+                badge_y,
+                bw,
+                &badge,
+                theme.ember_style(),
+            );
         }
     }
 
@@ -311,7 +336,7 @@ pub fn render_table(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
                     column_index: ci,
                 },
             });
-            x = x.saturating_add(col.width).saturating_add(2);
+            x = x.saturating_add(col.width).saturating_add(col_sep);
         }
     }
 
@@ -378,7 +403,7 @@ pub fn render_table(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
                     );
                 }
             }
-            x = x.saturating_add(col.width).saturating_add(2);
+            x = x.saturating_add(col.width).saturating_add(col_sep);
         }
     }
 
@@ -504,7 +529,14 @@ fn paint_table_cell(buf: &mut Buffer, rect: Rect, col: &TableCol<'_>, row: usize
         }
         CellMode::ColorBackground => {
             let text = match glyph_prefix {
-                Some(g) => format!("{g} {plain}"),
+                Some(g) => {
+                    let spaced = format!("{g} {plain}");
+                    if text_width(&spaced) <= usize::from(rect.width) {
+                        spaced
+                    } else {
+                        format!("{g}{plain}")
+                    }
+                }
                 None => plain,
             };
             let bg_rgb = accent_rgb.unwrap_or(theme.ridge_rgb);
@@ -525,7 +557,14 @@ fn paint_table_cell(buf: &mut Buffer, rect: Rect, col: &TableCol<'_>, row: usize
         }
         CellMode::ColorText => {
             let text = match glyph_prefix {
-                Some(g) => format!("{g} {plain}"),
+                Some(g) => {
+                    let spaced = format!("{g} {plain}");
+                    if text_width(&spaced) <= usize::from(rect.width) {
+                        spaced
+                    } else {
+                        format!("{g}{plain}")
+                    }
+                }
                 None => plain,
             };
             let style = if theme.is_no_color() {
@@ -675,14 +714,16 @@ fn compute_col_bounds(field: &Field, cfg: &FieldConfig) -> (f64, f64) {
     (min_v, max_v)
 }
 
-fn estimate_col_width(name: &str, field: &Field, cfg: &FieldConfig, mode: CellMode) -> u16 {
-    let mut w = text_width(name) + 2;
+fn estimate_col_widths(name: &str, field: &Field, cfg: &FieldConfig, mode: CellMode) -> (u16, u16) {
+    let hdr_w = text_width(name);
+    let mut ideal = hdr_w + 2;
+    let mut max_data_w = hdr_w;
     let sample_rows = field.len().min(32);
     for r in 0..sample_rows {
         let sample_w = match field.kind() {
             FieldKind::Time => 20,
             FieldKind::Number => field.as_f64(r).map_or(2, |v| {
-                text_width(&format_value(v, cfg.unit.as_deref(), cfg.decimals).text) + 2
+                text_width(&format_value(v, cfg.unit.as_deref(), cfg.decimals).text)
             }),
             FieldKind::String => {
                 if mode == CellMode::Sparkline {
@@ -695,53 +736,155 @@ fn estimate_col_width(name: &str, field: &Field, cfg: &FieldConfig, mode: CellMo
             }
             FieldKind::Boolean => 5,
         };
-        w = w.max(sample_w);
+        let extra = match field.kind() {
+            FieldKind::Number => 2,
+            _ => 0,
+        };
+        ideal = ideal.max(sample_w + extra);
+        max_data_w = max_data_w.max(sample_w);
     }
     if mode == CellMode::Gauge {
-        w = w.max(14);
+        ideal = ideal.max(14);
     }
-    (w as u16).clamp(6, 26)
+    let ideal_clamped = (ideal as u16).clamp(6, 26);
+
+    let min_w = match mode {
+        CellMode::Gauge => 9,
+        CellMode::Sparkline => 6,
+        CellMode::ColorText | CellMode::ColorBackground => {
+            let glyph_pad = usize::from(!cfg.thresholds.steps.is_empty());
+            ((max_data_w + glyph_pad) as u16).clamp(6, 10)
+        }
+        CellMode::Auto => match field.kind() {
+            FieldKind::Time => 12,
+            FieldKind::Number => (max_data_w as u16).clamp(5, 10),
+            FieldKind::String => (hdr_w as u16).clamp(6, 8),
+            FieldKind::Boolean => 5,
+        },
+    };
+    (ideal_clamped, min_w.min(ideal_clamped))
 }
 
-fn fit_columns(cols: &mut [TableCol<'_>], scroll_col: usize, avail_w: u16) -> (Vec<usize>, usize) {
-    let mut visible = Vec::new();
-    let mut used: u16 = 0;
+fn col_priority(
+    col: &TableCol<'_>,
+    idx: usize,
+    first_id_col: Option<usize>,
+    sort_col: Option<usize>,
+) -> (u8, usize) {
+    let tier = if first_id_col == Some(idx) {
+        0
+    } else if sort_col == Some(idx) {
+        1
+    } else if matches!(col.mode, CellMode::ColorBackground | CellMode::ColorText) {
+        2
+    } else if col.field.kind() == FieldKind::Number && col.mode == CellMode::Auto {
+        3
+    } else if col.mode == CellMode::Auto {
+        4
+    } else {
+        // Decorative visual columns (inline gauge / sparkline) yield first when narrow.
+        5
+    };
+    (tier, idx)
+}
 
-    // First try showing columns from `scroll_col`, leaving room for `+Nc` badge if any overflow.
-    for idx in scroll_col..cols.len() {
+fn fit_columns(
+    cols: &mut [TableCol<'_>],
+    scroll_col: usize,
+    sort_col: Option<usize>,
+    avail_w: u16,
+) -> (Vec<usize>, usize, u16) {
+    let total_cols = cols.len();
+    if total_cols == 0 {
+        return (Vec::new(), 0, 2);
+    }
+
+    // Fast path: if every remaining column from `scroll_col` fits at ideal width with 2-space gap, show all.
+    let all_ideal: u16 = cols
+        .iter()
+        .skip(scroll_col)
+        .enumerate()
+        .map(|(pos, c)| c.width.saturating_add(if pos == 0 { 0 } else { 2 }))
+        .fold(0u16, u16::saturating_add);
+    if all_ideal <= avail_w {
+        let visible: Vec<usize> = (scroll_col..total_cols).collect();
+        return (visible, 0, 2);
+    }
+
+    // Narrow path: fit as many columns as possible using compact widths and 1-space gap.
+    let first_id_col = cols.iter().position(|c| {
+        matches!(c.field.kind(), FieldKind::String | FieldKind::Time)
+            && c.mode != CellMode::Sparkline
+    });
+
+    let candidate_order: Vec<usize> = if scroll_col == 0 {
+        let mut order: Vec<usize> = (0..total_cols).collect();
+        order.sort_by_key(|&i| {
+            cols.get(i)
+                .map_or((9u8, i), |c| col_priority(c, i, first_id_col, sort_col))
+        });
+        order
+    } else {
+        (scroll_col..total_cols).collect()
+    };
+
+    let mut chosen: Vec<usize> = Vec::new();
+    let mut used_min: u16 = 0;
+    for idx in candidate_order {
         let Some(col) = cols.get(idx) else {
-            break;
+            continue;
         };
-        let sep = if visible.is_empty() { 0 } else { 2 };
-        let remaining_after = cols.len().saturating_sub(idx + 1);
-        let reserve = if remaining_after > 0 { 5 } else { 0 };
-        let needed = used.saturating_add(sep).saturating_add(col.width);
-        if needed.saturating_add(reserve) <= avail_w || visible.is_empty() {
-            visible.push(idx);
-            used = used.saturating_add(sep).saturating_add(col.width);
+        let sep = if chosen.is_empty() { 0 } else { 1 };
+        let needed = used_min.saturating_add(sep).saturating_add(col.min_width);
+        if needed <= avail_w || chosen.is_empty() {
+            chosen.push(idx);
+            used_min = needed;
+        }
+    }
+
+    // Preserve natural left-to-right column order.
+    chosen.sort_unstable();
+
+    let hidden_count = total_cols
+        .saturating_sub(scroll_col)
+        .saturating_sub(chosen.len());
+
+    // Assign min_width first, grow columns toward ideal width BEFORE adding extra separator
+    // padding so cell values (like "checkout") don't truncate while whitespace sits unused.
+    let mut ideal_widths: Vec<u16> = Vec::with_capacity(chosen.len());
+    for &idx in &chosen {
+        if let Some(col) = cols.get_mut(idx) {
+            ideal_widths.push(col.width);
+            col.width = col.min_width.min(avail_w.max(4));
         } else {
+            ideal_widths.push(6);
+        }
+    }
+
+    let mut spare = avail_w.saturating_sub(used_min);
+    while spare > 0 {
+        let mut grew = false;
+        for (&idx, &ideal_w) in chosen.iter().zip(ideal_widths.iter()) {
+            if spare == 0 {
+                break;
+            }
+            if let Some(col) = cols.get_mut(idx)
+                && col.width < ideal_w
+            {
+                col.width = col.width.saturating_add(1);
+                spare = spare.saturating_sub(1);
+                grew = true;
+            }
+        }
+        if !grew {
             break;
         }
     }
 
-    // Clamp single column if wider than avail_w
-    let total_cols = cols.len();
-    if visible.len() == 1
-        && let Some(&idx) = visible.first()
-        && let Some(col) = cols.get_mut(idx)
-    {
-        let reserve = if total_cols.saturating_sub(idx + 1) > 0 {
-            5
-        } else {
-            0
-        };
-        col.width = col.width.min(avail_w.saturating_sub(reserve).max(4));
-    }
+    let gaps = chosen.len().saturating_sub(1) as u16;
+    let sep = if spare >= gaps { 2u16 } else { 1u16 };
 
-    let hidden_right = cols
-        .len()
-        .saturating_sub(scroll_col.saturating_add(visible.len()));
-    (visible, hidden_right)
+    (chosen, hidden_count, sep)
 }
 
 fn resolve_sort(

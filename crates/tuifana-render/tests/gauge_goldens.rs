@@ -52,3 +52,27 @@ fn gauge_goldens_full_compact_tiny_and_edges() {
 
     common::assert_panel_edge_goldens("gauge", &panel);
 }
+
+#[test]
+fn demo_gauge_uses_big_digits_inside_arc() {
+    let panel = demo_gauge_panel();
+    let range = demo_time_range();
+    let frames = demo_gauge_frames(range);
+    let theme = Theme::kaamos();
+    let out = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &frames,
+        theme: &theme,
+        size: Size::new(63, 9),
+        context: RenderContext::default(),
+    });
+    let txt = out.to_plain_text();
+    assert!(
+        txt.contains('▛') && txt.contains('▙') && txt.contains('▟'),
+        "expected Medium 3-row big digits inside demo gauges:\n{txt}"
+    );
+    assert!(
+        !txt.contains("64%"),
+        "expected 64% to render in big digits instead of 1-line text:\n{txt}"
+    );
+}

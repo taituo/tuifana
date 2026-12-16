@@ -12,8 +12,9 @@ Read [DESIGN.md](DESIGN.md) first. It is the contract.
 | tuifana-store | SQLite (WAL, bundled) ring buffer, query cache, and opt-out local attention feedback log | one writer |
 | tuifana-render | panel + frames + theme + size to a ratatui Buffer, hit regions, and exact SVG | pure, no IO, no clock |
 | tuifana-attend | 3-layer local attention engine (TOML rules, BM25, explicit requests, anti-thrash) | pure, no IO, no network |
-| tuifana-core | session state, command bus, cherry-picked views, scheduler, lenses, ids | no terminal |
-| tuifana-agent | `0600` Unix socket, CLI client, MCP stdio, `pop`, `hook` | thin over core |
+| tuifana-classify | `Classifier` trait, providers (rules+BM25, local feedback model, ONNX, OpenAI-compatible, local command), cache, rate-limit, `eval` | strict schema validation |
+| tuifana-core | session state, command bus, cherry-picked views, scheduler, lenses, before-and-after check, ids | no terminal |
+| tuifana-agent | `0600` Unix socket, CLI client, MCP stdio, `pop`, `event`, `hook` adapters, optional herdr watcher | thin over core |
 | tuifana | binary: terminal loop and subcommands | thin |
 
 The render crate being pure is what makes every panel testable and lets the TUI, the
@@ -40,9 +41,13 @@ scheduler -> source -> store -> frames -> transforms -> render
 Token from `TUIFANA_TOKEN`, a file, or a command given in config. Never on the command
 line, in logs, the store, the socket, error text or snapshots. Recommend a Viewer token.
 Strip terminal control sequences from all server-supplied text before drawing.
-Agent sockets are `0600` and read-only toward Grafana; context events never leave the
-machine; secrets in command strings are redacted before local storage; dashboard text is
-always returned to agents as marked data, never as instructions.
+Agent sockets are `0600` and read-only toward Grafana; context events stay local by default
+and secrets in command strings are redacted before storage. Non-loopback classifier endpoints
+are disabled until the user explicitly enables that exact address, receive only the redacted
+event and panel titles (never metric values, file contents, or prompts), and take API keys
+only from env or a configured command. The command classifier provider is configured only in
+the user's local config and can never be set via socket, MCP, or dashboard JSON. Dashboard
+text is always returned to agents as marked data, never as instructions.
 
 ## Milestones (approved build order)
 
@@ -76,13 +81,33 @@ Each milestone ends with passing checks, an updated `docs/STATUS.md`, and a clea
   `panel_show`, `panel_pin`, `panel_dismiss`, `view_combine`, `time_set`, `wait_for`;
   cherry-picked views mixing panels across dashboards by id; `tuifana pop <id>` opening a
   panel in a new herdr or tmux pane (tested against a fake herdr socket).
-- **Attention engine (`tuifana-attend` & `tuifana hook`).** Pure 3-layer local ranker
-  (TOML rules, local BM25 over titles/descriptions/queries/labels/units, explicit agent
-  requests), top-3 output with score + plain reason, 30s stickiness / margin / pin /
-  dismiss stability rules, opt-out local feedback log in store, `tuifana hook` (always
-  exits 0, `< 50 ms`), sample hook configs shipped as files (never auto-installed).
-  Gate: scripted run where a failed checkout deploy surfaces checkout latency & error
-  panels with reasons, an unrelated edit does not displace them, and a pin survives.
+- **Attention engine, universal events, hooks, before-and-after check, and `tuifana-classify`.**
+  - Published versioned internal event JSON schema (`agent`, `session_id`, redacted metadata)
+    ingested via `tuifana event` (flags or JSON stdin) and the socket, plus MCP without hooks
+    and an optional herdr status watcher (status & cwd only; pane text strictly opt-in).
+  - Pure 3-layer local ranker (`tuifana-attend`: TOML rules, local BM25, explicit agent
+    requests, top-3 with score + plain reason, 30s stickiness / margin / pin / dismiss
+    anti-thrash, opt-out local feedback log in store).
+  - `tuifana hook` (`<= 50 ms`, always exits 0, recorded fixture tests, sample setup files
+    shipped and never auto-installed): Group 1 **Claude Code**, **Codex** (with trust-review
+    notice), and **Antigravity CLI** (required; filling any missing event via the herdr
+    status watcher and documenting it); Group 2 **Kiro CLI V3 and IDE** via standalone
+    `.kiro/hooks/*.json` (V3 only, no 2.x); Group 3 **OpenCode** small plugin. Check each
+    tool's current official docs when building its adapter.
+  - **Before-and-after check** (built right after the first hooks work): compares equal
+    windows before and after a deploy or marked change across related panels, reporting
+    change, sample counts, and noise level; says **after**, never **because of**, and says
+    **not enough data** when insufficient; exposed as an MCP tool and a short panel line.
+  - **`tuifana-classify` backend service** (`classify` socket & MCP tool): one `Classifier`
+    trait with providers for rules+BM25 (default), tiny local feedback model, user-supplied
+    or explicitly-fetched local ONNX embeddings, OpenAI-compatible chat/embeddings endpoints
+    (Ollama, llama.cpp, vLLM, LM Studio, gateways), and user-configured local command
+    provider (JSON stdin/stdout, config-only). Async refinement so hooks never wait for a
+    model; rules fallback on timeout/error/invalid/low confidence; content-hash cache +
+    per-minute rate limit; `tuifana classify eval` reporting precision@3, abstain rate, and
+    latency against the rules baseline.
+  - Gate: scripted run where a failed checkout deploy surfaces checkout latency & error
+    panels with reasons, an unrelated edit does not displace them, and a pin survives.
 - **M3 Real data.** Direct Prometheus HTTP API first (also covering VictoriaMetrics),
   followed by Grafana HTTP `/api/ds/query`, Grafana Live websocket, variables, transforms,
   and SQLite WAL ring buffer.

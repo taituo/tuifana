@@ -2,9 +2,11 @@
 //! horizontal orientations; eighth-block sub-cell precision.
 
 use crate::axis::build_numeric_axis;
-use crate::chart::axes::{paint_category_x_axis, paint_left_y_axis};
+use crate::chart::axes::{
+    category_labels_fit_single_row, paint_category_x_axis_rows, paint_left_y_axis,
+};
 use crate::chart::legend::{LegendItem, compute_legend_height, paint_legend};
-use crate::chart::{PlotFrame, norm_to_cell_y};
+use crate::chart::{PlotFrame, norm_to_cell_y, norm_to_eighth_y};
 use crate::chrome::{ChromeLayout, paint_empty_state, paint_error_body, paint_panel_chrome};
 use crate::output::{HitKind, HitRegion, PanelRenderInput, PanelRenderOutput, SizeClass};
 use crate::text::{set_cell, text_width, write_text, write_text_right};
@@ -180,9 +182,60 @@ fn render_vertical(
     };
     let y_axis = build_numeric_axis(data_min, data_max, fmin, fmax, max_ticks, unit, None);
 
-    let Some(frame) =
-        PlotFrame::compute(body, Some(&y_axis), None, legend_h, size_class, hit_regions)
-    else {
+    // Check if category names fit on a single row; if narrow and vertical space allows,
+    // reserve one extra staggered label row so no category name is silently hidden.
+    let mut probe_hits = Vec::new();
+    let Some(probe_frame) = PlotFrame::compute(
+        body,
+        Some(&y_axis),
+        None,
+        legend_h,
+        size_class,
+        &mut probe_hits,
+    ) else {
+        paint_empty_state(buf, body, "Too narrow", theme);
+        return PanelRenderOutput {
+            buffer: buf.clone(),
+            hit_regions: hit_regions.clone(),
+            size_class,
+            plot_area: None,
+            x_domain: None,
+            y_domain: None,
+            y_right_domain: None,
+            notices: Vec::new(),
+        };
+    };
+    let probe_w = probe_frame.plot_area.width;
+    let probe_shown = categories.len().min((usize::from(probe_w) / 3).max(1));
+    let probe_group_w = (probe_w / (probe_shown.max(1) as u16)).max(2);
+    let probe_labels: Vec<(u16, String)> = (0..probe_shown)
+        .filter_map(|ci| {
+            let gx = (ci as u16).saturating_mul(probe_group_w);
+            let gw = probe_group_w.min(probe_w.saturating_sub(gx));
+            categories
+                .get(ci)
+                .map(|c| (gx.saturating_add(gw / 2), c.clone()))
+        })
+        .collect();
+    let stagger_rows: u16 = if probe_frame.x_axis_h > 0
+        && probe_labels.len() >= 2
+        && !category_labels_fit_single_row(probe_w, &probe_labels)
+        && body.height >= legend_h.saturating_add(7)
+    {
+        2
+    } else {
+        1
+    };
+    let extra_x_row = stagger_rows.saturating_sub(1);
+
+    let Some(frame) = PlotFrame::compute(
+        body,
+        Some(&y_axis),
+        None,
+        legend_h.saturating_add(extra_x_row),
+        size_class,
+        hit_regions,
+    ) else {
         paint_empty_state(buf, body, "Too narrow", theme);
         return PanelRenderOutput {
             buffer: buf.clone(),
@@ -209,9 +262,22 @@ fn render_vertical(
         }
     }
 
+    // Explicit zero baseline when axis spans negative and positive values
+    if y_axis.min < 0.0
+        && y_axis.max > 0.0
+        && let Some(zn) = y_axis.normalize(0.0)
+    {
+        let zy = plot
+            .y
+            .saturating_add(norm_to_cell_y(zn, usize::from(plot.height)) as u16);
+        for cx in plot.left()..plot.right() {
+            set_cell(buf, cx, zy, "─", theme.ridge_style());
+        }
+    }
+
     let visible: Vec<&BarSeries> = series.iter().filter(|s| !s.hidden).collect();
     let cat_count = categories.len();
-    let max_cats = (usize::from(plot.width) / 4).max(1);
+    let max_cats = (usize::from(plot.width) / 3).max(1);
     let shown_cats = cat_count.min(max_cats);
     let group_w = (plot.width / (shown_cats as u16)).max(2);
 
@@ -329,18 +395,27 @@ fn render_vertical(
     }
 
     if frame.x_axis_h > 0 {
-        paint_category_x_axis(
+        paint_category_x_axis_rows(
             buf,
             plot,
             plot.bottom(),
             frame.show_x_rule,
             frame.left_axis_w > 0,
             &x_labels,
+            stagger_rows,
             theme,
         );
     }
 
-    if let Some(legend_area) = frame.legend_area {
+    if let Some(raw_legend_area) = frame.legend_area
+        && legend_h > 0
+    {
+        let legend_area = Rect::new(
+            raw_legend_area.x,
+            raw_legend_area.y.saturating_add(extra_x_row),
+            raw_legend_area.width,
+            raw_legend_area.height.saturating_sub(extra_x_row),
+        );
         let items: Vec<LegendItem<'_>> = series
             .iter()
             .map(|s| LegendItem {
@@ -617,9 +692,10 @@ fn paint_vert_bar_segment(
     const VERT_EIGHTHS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
     let lo = norm_a.min(norm_b).clamp(0.0, 1.0);
     let hi = norm_a.max(norm_b).clamp(0.0, 1.0);
-    let total_e = (usize::from(plot.height) * 8) as f64;
-    let lo_e = (lo * total_e).round() as usize;
-    let hi_e = (hi * total_e).round() as usize;
+    // Use the exact same vertical coordinate mapping as `norm_to_cell_y` so zero-line,
+    // ticks, bar bases, and bar ends (both positive and negative) align identically.
+    let lo_e = norm_to_eighth_y(lo, usize::from(plot.height));
+    let hi_e = norm_to_eighth_y(hi, usize::from(plot.height));
     if hi_e <= lo_e {
         return;
     }
@@ -637,31 +713,70 @@ fn paint_vert_bar_segment(
         if hi_e <= cell_bot || lo_e >= cell_top {
             continue;
         }
-        let filled = hi_e.min(cell_top).saturating_sub(lo_e.max(cell_bot));
-        if filled > 0 {
-            let y = plot.y.saturating_add(row as u16);
-            // If a lower stacked segment already partially filled this cell, fill it
-            // seamlessly with `▀` / `█` using the lower segment's color as background!
-            let is_top_split = lo_e > cell_bot && hi_e >= cell_top;
-            for dx in 0..w {
-                let cx = x.saturating_add(dx);
-                let prev_fg = buf
-                    .cell((cx, y))
-                    .map(|c| c.fg)
-                    .filter(|&c| c != Color::Reset && c != theme.ridge() && c != theme.ice());
-                if is_top_split
-                    && !theme.is_no_color()
-                    && let Some(pfg) = prev_fg
-                {
-                    let seamless = Style::default().fg(color).bg(pfg);
-                    set_cell(buf, cx, y, "▀", seamless);
-                } else {
-                    let sym = VERT_EIGHTHS
-                        .get(filled.saturating_sub(1).min(7))
-                        .copied()
-                        .unwrap_or("█");
+        let seg_lo = lo_e.max(cell_bot);
+        let seg_hi = hi_e.min(cell_top);
+        let filled = seg_hi.saturating_sub(seg_lo);
+        if filled == 0 {
+            continue;
+        }
+        let y = plot.y.saturating_add(row as u16);
+
+        for dx in 0..w {
+            let cx = x.saturating_add(dx);
+            let prev_fg = buf
+                .cell((cx, y))
+                .map(|c| c.fg)
+                .filter(|&c| c != Color::Reset && c != theme.ridge() && c != theme.ice());
+
+            if seg_lo == cell_bot && seg_hi == cell_top {
+                // Full cell filled
+                set_cell(buf, cx, y, "█", style);
+            } else if seg_lo == cell_bot {
+                // Bottom-anchored segment (top of a positive bar or upper portion of negative zero cell)
+                let sym = VERT_EIGHTHS
+                    .get(filled.saturating_sub(1).min(7))
+                    .copied()
+                    .unwrap_or("█");
+                set_cell(buf, cx, y, sym, style);
+            } else if seg_hi == cell_top {
+                // Top-anchored segment (base of a positive bar at the 0 midline, bottom end of a
+                // negative bar, or upper half of a stacked transition).
+                if theme.is_no_color() {
+                    let sym = if filled >= 3 { "▀" } else { "▔" };
                     set_cell(buf, cx, y, sym, style);
+                } else {
+                    let under_bg = prev_fg.unwrap_or_else(|| theme.ice());
+                    if filled == 4 {
+                        set_cell(buf, cx, y, "▀", Style::default().fg(color).bg(under_bg));
+                    } else {
+                        // Invert fg/bg with lower `(8 - filled)` eighths block for exact 1/8th top fill!
+                        let lower_empty = (8 - filled).clamp(1, 7);
+                        let sym = VERT_EIGHTHS.get(lower_empty - 1).copied().unwrap_or("▄");
+                        set_cell(buf, cx, y, sym, Style::default().fg(under_bg).bg(color));
+                    }
                 }
+            } else if prev_fg.is_some() {
+                // Stacked segment ending strictly below `cell_top`: end accurately at `seg_hi`
+                // with empty background above so the bar never reads taller than its true value.
+                let height_from_bot = seg_hi.saturating_sub(cell_bot);
+                let sym = VERT_EIGHTHS
+                    .get(height_from_bot.saturating_sub(1).min(7))
+                    .copied()
+                    .unwrap_or("▄");
+                set_cell(buf, cx, y, sym, style);
+            } else if seg_lo >= cell_bot + 4 {
+                // Tiny positive bar strictly inside upper half of the zero row
+                let sym = if filled >= 2 { "▀" } else { "▔" };
+                set_cell(buf, cx, y, sym, style);
+            } else if seg_hi <= cell_bot + 4 {
+                // Tiny negative bar strictly inside lower half of the zero row: anchor to midline
+                set_cell(buf, cx, y, "▄", style);
+            } else {
+                let sym = VERT_EIGHTHS
+                    .get(filled.saturating_sub(1).min(7))
+                    .copied()
+                    .unwrap_or("▄");
+                set_cell(buf, cx, y, sym, style);
             }
         }
     }

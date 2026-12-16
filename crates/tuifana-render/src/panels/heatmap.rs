@@ -73,7 +73,8 @@ pub fn render_heatmap(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
     }
 
     let body = chrome.body;
-    let legend_h: u16 = if size_class == SizeClass::Full && body.height >= 8 {
+    // Show the colour scale legend with lowest and highest density whenever there is room.
+    let legend_h: u16 = if body.width >= 20 && body.height >= 6 {
         1
     } else {
         0
@@ -225,7 +226,13 @@ pub fn render_heatmap(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
     }
 
     if let Some(leg_area) = frame.legend_area {
-        paint_heatmap_ramp_legend(&mut buffer, leg_area, grid.max_count, input.theme);
+        let aligned = Rect::new(
+            plot.x,
+            leg_area.y,
+            plot.width.max(leg_area.width.min(20)),
+            leg_area.height,
+        );
+        paint_heatmap_ramp_legend(&mut buffer, aligned, grid.max_count, input.theme);
     }
 
     PanelRenderOutput {
@@ -559,14 +566,20 @@ fn sequential_aurora_rgb(t: f64, theme: &Theme) -> Rgb {
 }
 
 fn paint_heatmap_ramp_legend(buf: &mut Buffer, area: Rect, max_count: f64, theme: &Theme) {
-    if area.width < 16 || area.height == 0 {
+    if area.width < 12 || area.height == 0 {
+        return;
+    }
+    let min_s = "0 ";
+    let max_s = format!(" {}", format_value(max_count, Some("short"), None).text);
+    let label_w = (text_width(min_s) + text_width(&max_s)) as u16;
+    if area.width <= label_w.saturating_add(4) {
         return;
     }
     let mut x = area.x;
-    let w0 = write_text(buf, x, area.y, 4, "0 ", theme.fog_style());
+    let w0 = write_text(buf, x, area.y, area.width, min_s, theme.fog_style());
     x = x.saturating_add(w0);
 
-    let ramp_w = 10_u16.min(area.width.saturating_sub(14));
+    let ramp_w = area.width.saturating_sub(label_w).clamp(4, 12);
     for i in 0..ramp_w {
         let t = f64::from(i + 1) / f64::from(ramp_w.max(1));
         if theme.is_no_color() {
@@ -589,7 +602,6 @@ fn paint_heatmap_ramp_legend(buf: &mut Buffer, area: Rect, max_count: f64, theme
         }
     }
     x = x.saturating_add(ramp_w);
-    let max_s = format!(" {}", format_value(max_count, Some("short"), Some(0)).text);
     write_text(
         buf,
         x,

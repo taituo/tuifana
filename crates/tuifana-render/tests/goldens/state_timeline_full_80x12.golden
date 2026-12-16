@@ -1,14 +1,14 @@
 # state_timeline_full_80x12 (80x12, class=full)
 ┌────────────────────────────────────────────────────────────────────────────────┐
 │▌ Service Health Timeline                                           ○ demo  now │
-│▌                   ▏                        ▏           ▏      ▏               │
 │▌ api-gateway       ▏          ● OK          ▏▲ DEGRADED ▏✖ DOWN▏     ● OK      │
+│▌                   ▏                        ▏           ▏      ▏               │
 │▌                                                                               │
-│▌                   ▏                   ▏       ▕          ▏                    │
 │▌ postgres-primary  ▏       ● OK        ▏▲ WARN ▕          ▏       ● OK         │
+│▌                   ▏                   ▏       ▕          ▏                    │
 │▌                                                                               │
-│▌                   ▏                                           ▏               │
 │▌ redis-cluster     ▏                   ● OK                    ▏  ▪ WARMING    │
+│▌                   ▏                                           ▏               │
 │▌                   ┬──────────────┬─────────────┬──────────────┬─────────────┬ │
 │▌                   11:00        11:15         11:30          11:45       12:00 │
 │▌                                                                               │

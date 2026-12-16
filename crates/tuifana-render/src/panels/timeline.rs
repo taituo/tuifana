@@ -141,13 +141,8 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
         };
     };
 
-    let show_x_rule = size_class == SizeClass::Full && body.height >= 7;
-    let x_axis_h: u16 = if body.height >= 4 {
-        1 + u16::from(show_x_rule)
-    } else {
-        0
-    };
-    let lanes_h = body.height.saturating_sub(x_axis_h).max(1);
+    let base_x_axis_h: u16 = u16::from(body.height >= 4);
+    let max_lanes_avail = body.height.saturating_sub(base_x_axis_h).max(1);
 
     // Fixed clean left label column (bounded consistently so lanes align vertically).
     let raw_max_label = lanes.iter().map(|l| text_width(&l.name)).max().unwrap_or(6);
@@ -173,37 +168,57 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
         };
     }
 
-    // Spread lanes evenly (up to 2 rows tall per lane when generous) and place the X axis
-    // DIRECTLY beneath the last lane so there is never dead void above a floating axis.
-    let max_lanes = usize::from(lanes_h).max(1);
+    // Let lanes grow taller to fill available vertical space without empty dead rows
+    // at the bottom, and place the X axis directly beneath the last lane.
+    let max_lanes = usize::from(max_lanes_avail).max(1);
     let overflowed = lanes.len() > max_lanes;
     let shown = if overflowed && max_lanes >= 2 {
         max_lanes - 1
     } else {
         lanes.len().min(max_lanes)
     };
+    // Reserve the crisp X-axis rule line when full or when a spare row remains after growing lanes.
+    let want_rule_first = size_class == SizeClass::Full && body.height >= 7;
+    let mut show_x_rule = want_rule_first;
+    let mut x_axis_h: u16 = if body.height >= 4 {
+        1 + u16::from(show_x_rule)
+    } else {
+        0
+    };
+    let mut lanes_h = body.height.saturating_sub(x_axis_h).max(1);
     let usable_lanes_h = if overflowed {
         lanes_h.saturating_sub(1)
     } else {
         lanes_h
     };
-    let band_h: u16 = if shown > 0 && usize::from(usable_lanes_h) >= shown * 3 {
-        2
+    let (band_h, gap_h, thin_seam) = if shown == 0 {
+        (1u16, 0u16, false)
+    } else if shown == 1 {
+        (usable_lanes_h.clamp(1, 5), 0, false)
     } else {
-        1
-    };
-    let gap_h: u16 =
-        if shown > 1 && usize::from(usable_lanes_h) >= shown * usize::from(band_h) + (shown - 1) {
-            1
+        let gaps = (shown - 1) as u16;
+        let band_with_gap = usable_lanes_h.saturating_sub(gaps) / (shown as u16);
+        if band_with_gap >= 2 {
+            (band_with_gap.min(5), 1, false)
+        } else if usable_lanes_h >= (shown as u16).saturating_mul(2) {
+            (2, 0, true)
         } else {
-            0
-        };
+            let g = u16::from(usize::from(usable_lanes_h) >= shown + (shown - 1));
+            (1, g, false)
+        }
+    };
     let used_lanes_h = (shown as u16)
         .saturating_mul(band_h)
         .saturating_add(((shown.saturating_sub(1)) as u16).saturating_mul(gap_h))
         .saturating_add(u16::from(overflowed))
         .min(lanes_h);
-    let plot_area = Rect::new(plot_x, body.y, plot_w, used_lanes_h);
+    // If we have an extra unused row and didn't show the X-axis rule yet, show it now!
+    if !show_x_rule && x_axis_h == 1 && used_lanes_h.saturating_add(2) <= body.height {
+        show_x_rule = true;
+        x_axis_h = 2;
+        lanes_h = body.height.saturating_sub(x_axis_h).max(1);
+    }
+    let plot_area = Rect::new(plot_x, body.y, plot_w, used_lanes_h.min(lanes_h));
     hit_regions.push(HitRegion {
         rect: plot_area,
         kind: HitKind::PlotArea,
@@ -216,9 +231,12 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
         if y0 >= plot_area.bottom() {
             break;
         }
-        let label_y = y0
-            .saturating_add(band_h / 2)
-            .min(plot_area.bottom().saturating_sub(1));
+        let label_y = if thin_seam {
+            y0
+        } else {
+            y0.saturating_add(band_h.saturating_sub(1) / 2)
+                .min(plot_area.bottom().saturating_sub(1))
+        };
         write_text(
             &mut buffer,
             body.x,
@@ -234,6 +252,7 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
                 y0,
                 plot_w,
                 band_h,
+                thin_seam && idx + 1 < shown,
                 lane,
                 x_range,
                 input.theme,
@@ -245,6 +264,7 @@ fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> P
                 y0,
                 plot_w,
                 band_h,
+                thin_seam && idx + 1 < shown,
                 lane,
                 x_range,
                 input.theme,
@@ -315,6 +335,7 @@ fn paint_state_timeline_lane(
     y0: u16,
     width: u16,
     band_h: u16,
+    thin_bottom_seam: bool,
     lane: &StateLane,
     x_range: TimeRange,
     theme: &Theme,
@@ -331,7 +352,11 @@ fn paint_state_timeline_lane(
         *slot = state_at_time(&lane.points, t);
     }
 
-    let text_y = y0.saturating_add(band_h / 2);
+    let text_y = if thin_bottom_seam && band_h == 2 {
+        y0
+    } else {
+        y0.saturating_add(band_h.saturating_sub(1) / 2)
+    };
 
     let mut i = 0usize;
     while i < w {
@@ -353,14 +378,25 @@ fn paint_state_timeline_lane(
             let fg = theme.contrasting_fg(st.rgb);
             Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD)
         };
+        let seam_style = if theme.is_no_color() {
+            Style::default().add_modifier(Modifier::REVERSED)
+        } else {
+            Style::default().fg(theme.ice()).bg(theme.adapt_rgb(st.rgb))
+        };
 
         let has_right_gap = j < w && cols.get(j).and_then(Option::as_ref).is_none();
         for dy in 0..band_h {
             let ry = y0.saturating_add(dy);
+            let is_seam_row = thin_bottom_seam && dy + 1 == band_h;
+            let (fill_glyph, row_style) = if is_seam_row {
+                ("▁", seam_style)
+            } else {
+                (" ", span_style)
+            };
             for dx in 0..span_w {
-                set_cell(buf, sx.saturating_add(dx), ry, " ", span_style);
+                set_cell(buf, sx.saturating_add(dx), ry, fill_glyph, row_style);
             }
-            if span_w >= 3 {
+            if !is_seam_row && span_w >= 3 {
                 set_cell(buf, sx, ry, "▏", span_style);
                 if has_right_gap && span_w >= 4 {
                     set_cell(buf, sx.saturating_add(span_w - 1), ry, "▕", span_style);
@@ -404,6 +440,7 @@ fn paint_status_history_lane(
     y0: u16,
     width: u16,
     band_h: u16,
+    thin_bottom_seam: bool,
     lane: &StateLane,
     x_range: TimeRange,
     theme: &Theme,
@@ -421,7 +458,11 @@ fn paint_status_history_lane(
         (1usize, 1usize)
     };
     let buckets = (w / step_w).max(1);
-    let text_y = y0.saturating_add(band_h / 2);
+    let text_y = if thin_bottom_seam && band_h == 2 {
+        y0
+    } else {
+        y0.saturating_add(band_h.saturating_sub(1) / 2)
+    };
 
     let span = x_range.duration_ms() as f64;
     for b in 0..buckets {
@@ -452,14 +493,25 @@ fn paint_status_history_lane(
                 .bg(theme.adapt_rgb(st.rgb))
                 .add_modifier(Modifier::BOLD)
         };
+        let seam_style = if theme.is_no_color() {
+            Style::default().add_modifier(Modifier::REVERSED)
+        } else {
+            Style::default().fg(theme.ice()).bg(theme.adapt_rgb(st.rgb))
+        };
         for dy in 0..band_h {
+            let is_seam_row = thin_bottom_seam && dy + 1 == band_h;
+            let (fill_glyph, row_style) = if is_seam_row {
+                ("▁", seam_style)
+            } else {
+                (" ", style)
+            };
             for dx in 0..bw {
                 set_cell(
                     buf,
                     bx.saturating_add(dx),
                     y0.saturating_add(dy),
-                    " ",
-                    style,
+                    fill_glyph,
+                    row_style,
                 );
             }
         }
@@ -528,7 +580,6 @@ const fn severity_rank(glyph: &str) -> u8 {
 
 fn extract_lanes(input: &PanelRenderInput<'_>) -> Vec<StateLane> {
     let mut lanes = Vec::new();
-    let mut series_idx = 0usize;
 
     for frame in input.frames {
         let Some(time_field) = frame.first_time_field() else {
@@ -561,26 +612,35 @@ fn extract_lanes(input: &PanelRenderInput<'_>) -> Vec<StateLane> {
                 let state = match field.kind() {
                     FieldKind::String => field
                         .as_str(i)
-                        .map(|s| resolve_string_state(s, &cfg, series_idx, input.theme)),
+                        .map(|s| resolve_string_state(s, &cfg, input.theme)),
                     FieldKind::Number | FieldKind::Boolean => field
                         .as_f64(i)
                         .filter(|v| v.is_finite())
-                        .map(|v| resolve_numeric_state(v, &cfg, series_idx, input.theme)),
+                        .map(|v| resolve_numeric_state(v, &cfg, input.theme)),
                     FieldKind::Time => None,
                 };
                 points.push(StatePoint { time_ms: t, state });
             }
             lanes.push(StateLane { name, points });
-            series_idx += 1;
         }
     }
     lanes
 }
 
+/// Deterministic palette index derived strictly from a normalized state label so
+/// identical states always share the exact same color across every lane.
+fn state_color_index(normalized_label: &str) -> usize {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in normalized_label.as_bytes() {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    (hash as usize) % 12
+}
+
 fn resolve_string_state(
     raw: &str,
     cfg: &tuifana_model::FieldConfig,
-    idx: usize,
     theme: &Theme,
 ) -> ResolvedState {
     let clean = sanitize_terminal_text(raw);
@@ -597,7 +657,12 @@ fn resolve_string_state(
         || lower.contains("pass")
     {
         (ThresholdSeverity::Ok.glyph(), theme.ok_rgb)
-    } else if lower.contains("warn") || lower.contains("degrad") || lower.contains("slow") {
+    } else if lower.contains("warn")
+        || lower == "wrn"
+        || lower.contains("degrad")
+        || lower.contains("slow")
+        || lower.contains("alert")
+    {
         (ThresholdSeverity::Warn.glyph(), theme.warn_rgb)
     } else if lower.contains("crit")
         || lower.contains("down")
@@ -606,7 +671,7 @@ fn resolve_string_state(
     {
         (ThresholdSeverity::Crit.glyph(), theme.crit_rgb)
     } else {
-        ("▪", theme.series_rgb(idx))
+        ("▪", theme.series_rgb(state_color_index(&lower)))
     };
 
     let rgb = mapped
@@ -626,7 +691,6 @@ fn resolve_string_state(
 fn resolve_numeric_state(
     val: f64,
     cfg: &tuifana_model::FieldConfig,
-    idx: usize,
     theme: &Theme,
 ) -> ResolvedState {
     let mapped = apply_value_mappings(&cfg.mappings, Some(val), None);
@@ -651,7 +715,7 @@ fn resolve_numeric_state(
                 .and_then(|m| parse_color_spec(&m.color))
                 .and_then(|s| theme.resolve_color_spec(s))
         })
-        .unwrap_or_else(|| theme.series_rgb(idx));
+        .unwrap_or_else(|| theme.series_rgb(state_color_index(&label.to_ascii_lowercase())));
 
     ResolvedState { label, glyph, rgb }
 }

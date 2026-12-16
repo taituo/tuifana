@@ -44,6 +44,9 @@ pub enum UnitKind {
     DateTimeIso,
     Currency(&'static str),
     FixedSuffix(&'static str),
+    /// Rate/count SI scaling rendered as `5.4K req/s` (prefix attached to number, space before base unit).
+    RateSiSuffix(&'static str),
+    /// Physical SI unit rendered as `2.4 MHz` (prefix attached to physical symbol).
     SiSuffix(&'static str),
     CustomSuffix(String),
     Unknown(String),
@@ -98,13 +101,13 @@ pub fn classify_unit(unit: Option<&str>) -> UnitKind {
         "celsius" => UnitKind::FixedSuffix(" °C"),
         "fahrenheit" => UnitKind::FixedSuffix(" °F"),
         "kelvin" => UnitKind::FixedSuffix(" K"),
-        "reqps" => UnitKind::SiSuffix("req/s"),
-        "ops" => UnitKind::SiSuffix("ops/s"),
-        "rps" => UnitKind::SiSuffix("r/s"),
-        "wps" => UnitKind::SiSuffix("w/s"),
-        "iops" => UnitKind::SiSuffix("IOPS"),
-        "pps" => UnitKind::SiSuffix("p/s"),
-        "cpm" => UnitKind::SiSuffix("c/m"),
+        "reqps" => UnitKind::RateSiSuffix("req/s"),
+        "ops" => UnitKind::RateSiSuffix("ops/s"),
+        "rps" => UnitKind::RateSiSuffix("r/s"),
+        "wps" => UnitKind::RateSiSuffix("w/s"),
+        "iops" => UnitKind::RateSiSuffix("IOPS"),
+        "pps" => UnitKind::RateSiSuffix("p/s"),
+        "cpm" => UnitKind::RateSiSuffix("c/m"),
         "hertz" | "rotrpm" => UnitKind::SiSuffix("Hz"),
         "watt" => UnitKind::SiSuffix("W"),
         "kwatt" => UnitKind::FixedSuffix(" kW"),
@@ -147,7 +150,7 @@ pub fn unit_badge(unit: Option<&str>) -> Option<String> {
         UnitKind::DateTimeIso => Some("UTC".to_owned()),
         UnitKind::Currency(sym) => Some(sym.to_owned()),
         UnitKind::FixedSuffix(s) => Some(s.trim().to_owned()),
-        UnitKind::SiSuffix(s) => Some(s.to_owned()),
+        UnitKind::RateSiSuffix(s) | UnitKind::SiSuffix(s) => Some(s.to_owned()),
         UnitKind::CustomSuffix(s) => Some(s.trim().to_owned()),
         UnitKind::Unknown(u) => Some(format!("?{u}")),
     }
@@ -156,6 +159,68 @@ pub fn unit_badge(unit: Option<&str>) -> Option<String> {
 /// Format a numeric value according to Grafana unit rules and optional decimal places.
 #[must_use]
 pub fn format_value(value: f64, unit: Option<&str>, decimals: Option<u8>) -> FormattedValue {
+    format_value_with_precision(value, unit, decimals, 3)
+}
+
+/// Format a batch of related values (e.g. pie slices, legend entries, bar labels) so that
+/// neighboring distinct values remain distinguishable when `decimals` is `None`.
+///
+/// Starts at 3 significant digits and automatically increases significant figures (up to 6)
+/// only if distinct neighboring values would otherwise round to identical strings.
+#[must_use]
+pub fn format_values_auto(
+    values: &[f64],
+    unit: Option<&str>,
+    decimals: Option<u8>,
+) -> Vec<FormattedValue> {
+    if decimals.is_some() || values.len() <= 1 {
+        return values
+            .iter()
+            .map(|&v| format_value(v, unit, decimals))
+            .collect();
+    }
+
+    for sig_figs in 3_u8..=6 {
+        let formatted: Vec<FormattedValue> = values
+            .iter()
+            .map(|&v| format_value_with_precision(v, unit, None, sig_figs))
+            .collect();
+        if !has_neighbor_collision(values, &formatted) || sig_figs == 6 {
+            return formatted;
+        }
+    }
+
+    values
+        .iter()
+        .map(|&v| format_value_with_precision(v, unit, None, 6))
+        .collect()
+}
+
+fn has_neighbor_collision(values: &[f64], formatted: &[FormattedValue]) -> bool {
+    let mut pairs: Vec<(f64, &str)> = values
+        .iter()
+        .zip(formatted.iter())
+        .filter(|(v, _)| v.is_finite())
+        .map(|(&v, f)| (v, f.text.as_str()))
+        .collect();
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for w in pairs.windows(2) {
+        if let (Some(&(v0, t0)), Some(&(v1, t1))) = (w.first(), w.get(1)) {
+            let eps = 1e-9 * v0.abs().max(v1.abs()).max(1.0);
+            if (v1 - v0).abs() > eps && t0 == t1 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn format_value_with_precision(
+    value: f64,
+    unit: Option<&str>,
+    decimals: Option<u8>,
+    sig_figs: u8,
+) -> FormattedValue {
     if !value.is_finite() {
         let label = if value.is_nan() {
             "NaN"
@@ -174,10 +239,10 @@ pub fn format_value(value: f64, unit: Option<&str>, decimals: Option<u8>) -> For
     }
 
     match classify_unit(unit) {
-        UnitKind::None => format_plain(value, decimals),
-        UnitKind::Short => format_si(value, "", decimals),
-        UnitKind::Percent => format_with_suffix(value, "%", decimals),
-        UnitKind::PercentUnit => format_with_suffix(value * 100.0, "%", decimals),
+        UnitKind::None => format_plain(value, decimals, sig_figs),
+        UnitKind::Short => format_si(value, "", false, decimals, sig_figs),
+        UnitKind::Percent => format_with_suffix(value, "%", decimals, sig_figs),
+        UnitKind::PercentUnit => format_with_suffix(value * 100.0, "%", decimals, sig_figs),
         UnitKind::Bool => simple_text(if value != 0.0 { "true" } else { "false" }),
         UnitKind::BoolYesNo => simple_text(if value != 0.0 { "Yes" } else { "No" }),
         UnitKind::BoolOnOff => simple_text(if value != 0.0 { "On" } else { "Off" }),
@@ -186,74 +251,88 @@ pub fn format_value(value: f64, unit: Option<&str>, decimals: Option<u8>) -> For
             1024.0,
             &[" B", " KiB", " MiB", " GiB", " TiB", " PiB", " EiB"],
             decimals,
+            sig_figs,
         ),
         UnitKind::BytesSi => format_scaled(
             value,
             1000.0,
             &[" B", " KB", " MB", " GB", " TB", " PB", " EB"],
             decimals,
+            sig_figs,
         ),
         UnitKind::BitsIec => format_scaled(
             value,
             1024.0,
             &[" b", " Kib", " Mib", " Gib", " Tib", " Pib"],
             decimals,
+            sig_figs,
         ),
         UnitKind::BitsSi => format_scaled(
             value,
             1000.0,
             &[" b", " kb", " Mb", " Gb", " Tb", " Pb"],
             decimals,
+            sig_figs,
         ),
         UnitKind::KBytes => format_scaled(
             value * 1000.0,
             1000.0,
             &[" B", " KB", " MB", " GB", " TB", " PB"],
             decimals,
+            sig_figs,
         ),
         UnitKind::MBytes => format_scaled(
             value * 1_000_000.0,
             1000.0,
             &[" B", " KB", " MB", " GB", " TB", " PB"],
             decimals,
+            sig_figs,
         ),
         UnitKind::GBytes => format_scaled(
             value * 1_000_000_000.0,
             1000.0,
             &[" B", " KB", " MB", " GB", " TB", " PB"],
             decimals,
+            sig_figs,
         ),
         UnitKind::BytesPerSecIec => format_scaled(
             value,
             1024.0,
             &[" B/s", " KiB/s", " MiB/s", " GiB/s", " TiB/s"],
             decimals,
+            sig_figs,
         ),
         UnitKind::BytesPerSecSi => format_scaled(
             value,
             1000.0,
             &[" B/s", " KB/s", " MB/s", " GB/s", " TB/s"],
             decimals,
+            sig_figs,
         ),
         UnitKind::BitsPerSecSi => format_scaled(
             value,
             1000.0,
             &[" b/s", " kb/s", " Mb/s", " Gb/s", " Tb/s"],
             decimals,
+            sig_figs,
         ),
-        UnitKind::Ns => format_time_seconds(value * 1e-9, " ns", decimals),
-        UnitKind::Us => format_time_seconds(value * 1e-6, " µs", decimals),
-        UnitKind::Ms | UnitKind::DurationMs => format_time_seconds(value * 1e-3, " ms", decimals),
-        UnitKind::Sec | UnitKind::DurationSec => format_time_seconds(value, " s", decimals),
-        UnitKind::Min => format_time_seconds(value * 60.0, " m", decimals),
-        UnitKind::Hour => format_time_seconds(value * 3600.0, " h", decimals),
-        UnitKind::Day => format_time_seconds(value * 86400.0, " d", decimals),
+        UnitKind::Ns => format_time_seconds(value * 1e-9, " ns", decimals, sig_figs),
+        UnitKind::Us => format_time_seconds(value * 1e-6, " µs", decimals, sig_figs),
+        UnitKind::Ms | UnitKind::DurationMs => {
+            format_time_seconds(value * 1e-3, " ms", decimals, sig_figs)
+        }
+        UnitKind::Sec | UnitKind::DurationSec => {
+            format_time_seconds(value, " s", decimals, sig_figs)
+        }
+        UnitKind::Min => format_time_seconds(value * 60.0, " m", decimals, sig_figs),
+        UnitKind::Hour => format_time_seconds(value * 3600.0, " h", decimals, sig_figs),
+        UnitKind::Day => format_time_seconds(value * 86400.0, " d", decimals, sig_figs),
         UnitKind::DateTimeIso => {
             let dt = UtcDateTime::from_epoch_ms(value.round() as i64);
             simple_text(&dt.format_iso_seconds())
         }
         UnitKind::Currency(sym) => {
-            let f = format_si(value, "", decimals.or(Some(2)));
+            let f = format_si(value, "", false, decimals.or(Some(2)), sig_figs);
             let text = if let Some(rest) = f.number.strip_prefix('-') {
                 format!("-{sym}{rest}{}", f.suffix)
             } else {
@@ -267,18 +346,19 @@ pub fn format_value(value: f64, unit: Option<&str>, decimals: Option<u8>) -> For
                 unknown_unit: None,
             }
         }
-        UnitKind::FixedSuffix(suffix) => format_with_suffix(value, suffix, decimals),
-        UnitKind::SiSuffix(base) => format_si(value, base, decimals),
+        UnitKind::FixedSuffix(suffix) => format_with_suffix(value, suffix, decimals, sig_figs),
+        UnitKind::RateSiSuffix(base) => format_si(value, base, true, decimals, sig_figs),
+        UnitKind::SiSuffix(base) => format_si(value, base, false, decimals, sig_figs),
         UnitKind::CustomSuffix(suffix) => {
             let spaced = if suffix.starts_with(' ') || suffix.starts_with('%') {
                 suffix
             } else {
                 format!(" {suffix}")
             };
-            format_with_suffix(value, &spaced, decimals)
+            format_with_suffix(value, &spaced, decimals, sig_figs)
         }
         UnitKind::Unknown(unknown) => {
-            let mut f = format_plain(value, decimals);
+            let mut f = format_plain(value, decimals, sig_figs);
             f.unknown_unit = Some(unknown);
             f
         }
@@ -335,15 +415,15 @@ fn axis_scale_for_unit(kind: UnitKind, max_abs: f64) -> (f64, String, String) {
     match kind {
         UnitKind::None | UnitKind::Unknown(_) => {
             if max_abs >= 1e9 {
-                pick_si_scale(max_abs, "")
+                pick_si_scale(max_abs, "", false)
             } else {
                 (1.0, String::new(), String::new())
             }
         }
-        UnitKind::Short => pick_si_scale(max_abs, ""),
+        UnitKind::Short => pick_si_scale(max_abs, "", false),
         UnitKind::Percent => {
             if max_abs >= 1e6 {
-                let (m, _, s) = pick_si_scale(max_abs, "");
+                let (m, _, s) = pick_si_scale(max_abs, "", false);
                 (m, String::new(), format!("{s}%"))
             } else {
                 (1.0, String::new(), "%".to_owned())
@@ -419,11 +499,12 @@ fn axis_scale_for_unit(kind: UnitKind, max_abs: f64) -> (f64, String, String) {
         UnitKind::Day => pick_time_scale(max_abs * 86400.0, 86400.0, " d"),
         UnitKind::DateTimeIso => (1.0, String::new(), String::new()),
         UnitKind::Currency(sym) => {
-            let (m, _, s) = pick_si_scale(max_abs, "");
+            let (m, _, s) = pick_si_scale(max_abs, "", false);
             (m, sym.to_owned(), s)
         }
         UnitKind::FixedSuffix(suffix) => (1.0, String::new(), suffix.to_owned()),
-        UnitKind::SiSuffix(base) => pick_si_scale(max_abs, base),
+        UnitKind::RateSiSuffix(base) => pick_si_scale(max_abs, base, true),
+        UnitKind::SiSuffix(base) => pick_si_scale(max_abs, base, false),
         UnitKind::CustomSuffix(suffix) => {
             let spaced = if suffix.starts_with(' ') || suffix.starts_with('%') {
                 suffix
@@ -435,7 +516,11 @@ fn axis_scale_for_unit(kind: UnitKind, max_abs: f64) -> (f64, String, String) {
     }
 }
 
-fn pick_si_scale(max_abs: f64, base_unit: &str) -> (f64, String, String) {
+fn pick_si_scale(
+    max_abs: f64,
+    base_unit: &str,
+    attach_prefix_to_number: bool,
+) -> (f64, String, String) {
     const PREFIXES: &[&str] = &["", "K", "M", "G", "T", "P", "E"];
     let mut scaled = max_abs;
     let mut divisor = 1.0_f64;
@@ -450,6 +535,7 @@ fn pick_si_scale(max_abs: f64, base_unit: &str) -> (f64, String, String) {
         (true, true) => String::new(),
         (false, true) => format!(" {p}"),
         (true, false) => format!(" {base_unit}"),
+        (false, false) if attach_prefix_to_number => format!("{p} {base_unit}"),
         (false, false) => format!(" {p}{base_unit}"),
     };
     (1.0 / divisor, String::new(), suffix)
@@ -519,7 +605,7 @@ fn format_tick_number(value: f64, decimals: Option<u8>) -> String {
     if (value - value.round()).abs() < 1e-9 && value.abs() < 1e6 {
         return format!("{:.0}", value.round());
     }
-    let raw = format_number(value, decimals);
+    let raw = format_number(value, decimals, 3);
     trim_trailing_zeros(&raw)
 }
 
@@ -551,12 +637,12 @@ fn simple_text(s: &str) -> FormattedValue {
     }
 }
 
-fn format_plain(value: f64, decimals: Option<u8>) -> FormattedValue {
+fn format_plain(value: f64, decimals: Option<u8>, sig_figs: u8) -> FormattedValue {
     let abs = value.abs();
     if abs >= 1e9 || (abs > 0.0 && abs < 1e-4) {
-        return format_si(value, "", decimals);
+        return format_si(value, "", false, decimals, sig_figs);
     }
-    let number = format_number(value, decimals);
+    let number = format_number(value, decimals, sig_figs);
     FormattedValue {
         text: number.clone(),
         prefix: String::new(),
@@ -566,10 +652,15 @@ fn format_plain(value: f64, decimals: Option<u8>) -> FormattedValue {
     }
 }
 
-fn format_with_suffix(value: f64, suffix: &str, decimals: Option<u8>) -> FormattedValue {
+fn format_with_suffix(
+    value: f64,
+    suffix: &str,
+    decimals: Option<u8>,
+    sig_figs: u8,
+) -> FormattedValue {
     let abs = value.abs();
     if abs >= 1e6 {
-        let scaled = format_si(value, "", decimals);
+        let scaled = format_si(value, "", false, decimals, sig_figs);
         let combined_suffix = format!("{}{suffix}", scaled.suffix);
         return FormattedValue {
             text: format!("{}{combined_suffix}", scaled.number),
@@ -579,7 +670,7 @@ fn format_with_suffix(value: f64, suffix: &str, decimals: Option<u8>) -> Formatt
             unknown_unit: None,
         };
     }
-    let number = format_number(value, decimals);
+    let number = format_number(value, decimals, sig_figs);
     FormattedValue {
         text: format!("{number}{suffix}"),
         prefix: String::new(),
@@ -589,7 +680,13 @@ fn format_with_suffix(value: f64, suffix: &str, decimals: Option<u8>) -> Formatt
     }
 }
 
-fn format_si(value: f64, base_unit: &str, decimals: Option<u8>) -> FormattedValue {
+fn format_si(
+    value: f64,
+    base_unit: &str,
+    attach_prefix_to_number: bool,
+    decimals: Option<u8>,
+    sig_figs: u8,
+) -> FormattedValue {
     const PREFIXES: &[&str] = &["", "K", "M", "G", "T", "P", "E"];
     let abs = value.abs();
     if abs >= 1e21 {
@@ -618,9 +715,10 @@ fn format_si(value: f64, base_unit: &str, decimals: Option<u8>) -> FormattedValu
         (true, true) => String::new(),
         (false, true) => format!(" {p}"),
         (true, false) => format!(" {base_unit}"),
+        (false, false) if attach_prefix_to_number => format!("{p} {base_unit}"),
         (false, false) => format!(" {p}{base_unit}"),
     };
-    let number = format_number(scaled, decimals);
+    let number = format_number(scaled, decimals, sig_figs);
     FormattedValue {
         text: format!("{number}{suffix}"),
         prefix: String::new(),
@@ -630,7 +728,13 @@ fn format_si(value: f64, base_unit: &str, decimals: Option<u8>) -> FormattedValu
     }
 }
 
-fn format_scaled(value: f64, base: f64, units: &[&str], decimals: Option<u8>) -> FormattedValue {
+fn format_scaled(
+    value: f64,
+    base: f64,
+    units: &[&str],
+    decimals: Option<u8>,
+    sig_figs: u8,
+) -> FormattedValue {
     let mut scaled = value;
     let mut idx = 0usize;
     while scaled.abs() >= base && idx + 1 < units.len() {
@@ -641,7 +745,7 @@ fn format_scaled(value: f64, base: f64, units: &[&str], decimals: Option<u8>) ->
     let number = if scaled.abs() >= 1e9 {
         format!("{scaled:.2e}")
     } else {
-        format_number(scaled, decimals)
+        format_number(scaled, decimals, sig_figs)
     };
     FormattedValue {
         text: format!("{number}{suffix}"),
@@ -652,7 +756,12 @@ fn format_scaled(value: f64, base: f64, units: &[&str], decimals: Option<u8>) ->
     }
 }
 
-fn format_time_seconds(seconds: f64, zero_suffix: &str, decimals: Option<u8>) -> FormattedValue {
+fn format_time_seconds(
+    seconds: f64,
+    zero_suffix: &str,
+    decimals: Option<u8>,
+    sig_figs: u8,
+) -> FormattedValue {
     const YEAR_S: f64 = 365.0 * 86_400.0;
     let abs = seconds.abs();
     let (val, suffix) = if abs == 0.0 {
@@ -678,7 +787,7 @@ fn format_time_seconds(seconds: f64, zero_suffix: &str, decimals: Option<u8>) ->
     } else {
         (seconds / (YEAR_S * 1_000_000.0), " My")
     };
-    let number = format_number(val, decimals);
+    let number = format_number(val, decimals, sig_figs);
     FormattedValue {
         text: format!("{number}{suffix}"),
         prefix: String::new(),
@@ -688,7 +797,7 @@ fn format_time_seconds(seconds: f64, zero_suffix: &str, decimals: Option<u8>) ->
     }
 }
 
-fn format_number(value: f64, decimals: Option<u8>) -> String {
+fn format_number(value: f64, decimals: Option<u8>, sig_figs: u8) -> String {
     let v = if value.abs() < 1e-12 { 0.0 } else { value };
     if let Some(d) = decimals {
         let d = usize::from(d.min(6));
@@ -701,13 +810,10 @@ fn format_number(value: f64, decimals: Option<u8>) -> String {
     if (v - v.round()).abs() < 1e-9 && abs < 1e6 {
         return format!("{:.0}", v.round());
     }
-    let raw = if abs >= 10.0 {
-        format!("{v:.1}")
-    } else if abs >= 1.0 {
-        format!("{v:.2}")
-    } else {
-        format!("{v:.3}")
-    };
+    let digits_before = abs.log10().floor() as i32 + 1;
+    let target_sig = i32::from(sig_figs.clamp(1, 6));
+    let d = (target_sig - digits_before).clamp(0, 6) as usize;
+    let raw = format!("{v:.d$}");
     trim_trailing_zeros(&raw)
 }
 
@@ -743,10 +849,48 @@ mod tests {
         assert_eq!(format_value(1500.0, Some("ms"), Some(2)).text, "1.50 s");
         assert_eq!(
             format_value(1_250_000.0, Some("reqps"), Some(2)).text,
-            "1.25 Mreq/s"
+            "1.25M req/s"
+        );
+        assert_eq!(
+            format_value(5_400.0, Some("reqps"), None).text,
+            "5.4K req/s"
         );
         assert_eq!(format_value(1e18, Some("short"), Some(1)).text, "1.0 E");
         assert_eq!(format_value(f64::NAN, Some("ms"), None).text, "NaN");
+    }
+
+    #[test]
+    fn auto_precision_keeps_neighboring_values_distinguishable() {
+        let regions = format_values_auto(
+            &[4820.0, 3940.0, 2180.0, 1460.0, 600.0],
+            Some("reqps"),
+            None,
+        );
+        let texts: Vec<&str> = regions.iter().map(|f| f.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            vec![
+                "4.82K req/s",
+                "3.94K req/s",
+                "2.18K req/s",
+                "1.46K req/s",
+                "600 req/s",
+            ]
+        );
+
+        // Close neighbors that would collide at 3 sig figs automatically step up to 4 sig figs.
+        let tight = format_values_auto(&[5411.0, 5414.0], Some("reqps"), None);
+        assert_eq!(tight[0].text, "5.411K req/s");
+        assert_eq!(tight[1].text, "5.414K req/s");
+        assert_ne!(tight[0].text, tight[1].text);
+
+        let close_ms = format_values_auto(&[100.2, 100.4], Some("ms"), None);
+        assert_eq!(close_ms[0].text, "100.2 ms");
+        assert_eq!(close_ms[1].text, "100.4 ms");
+
+        // Axis ticks for reqps never concatenate "Kreq/s".
+        let rate_ticks = format_axis_ticks_consistent(&[0.0, 500.0, 1000.0], Some("reqps"), 500.0);
+        assert_eq!(rate_ticks, vec!["0K req/s", "0.5K req/s", "1K req/s"]);
     }
 
     #[test]

@@ -33,7 +33,7 @@ pub use time::{
 };
 pub use units::{
     FormattedValue, UnitKind, classify_unit, format_axis_tick, format_axis_ticks_consistent,
-    format_value, is_known_unit, unit_badge,
+    format_value, format_values_auto, is_known_unit, unit_badge,
 };
 pub use variables::{
     InterpolationContext, TemplateVariable, VariableOption, VariableType, interpolate_string,
