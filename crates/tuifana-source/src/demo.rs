@@ -539,6 +539,180 @@ pub fn demo_status_history_frames(range: TimeRange) -> Vec<DataFrame> {
     vec![df]
 }
 
+/// Build the demo `table` panel showcasing cell modes (color-text, color-background, gauge, sparkline) and footer calcs.
+#[must_use]
+pub fn demo_table_panel() -> Panel {
+    let mut panel = Panel::new(7, "Service SLO Breakdown", PanelType::Table);
+    panel.grid_pos = GridPos {
+        x: 12,
+        y: 25,
+        w: 12,
+        h: 7,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:service_slo_table".to_owned()),
+        legend_format: None,
+        interval: None,
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:service_slo_table"}),
+    }];
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig::default(),
+        overrides: vec![
+            tuifana_model::FieldOverride {
+                matcher: tuifana_model::MatcherConfig {
+                    id: "byName".to_owned(),
+                    options: json!("p99"),
+                },
+                properties: vec![
+                    tuifana_model::OverrideProperty {
+                        id: "unit".to_owned(),
+                        value: json!("ms"),
+                    },
+                    tuifana_model::OverrideProperty {
+                        id: "decimals".to_owned(),
+                        value: json!(1),
+                    },
+                    tuifana_model::OverrideProperty {
+                        id: "custom.cellOptions".to_owned(),
+                        value: json!({"type": "color-text"}),
+                    },
+                    tuifana_model::OverrideProperty {
+                        id: "thresholds".to_owned(),
+                        value: json!({
+                            "mode": "absolute",
+                            "steps": [
+                                {"value": null, "color": "green"},
+                                {"value": 80.0, "color": "yellow"},
+                                {"value": 120.0, "color": "red"}
+                            ]
+                        }),
+                    },
+                ],
+            },
+            tuifana_model::FieldOverride {
+                matcher: tuifana_model::MatcherConfig {
+                    id: "byName".to_owned(),
+                    options: json!("Load"),
+                },
+                properties: vec![
+                    tuifana_model::OverrideProperty {
+                        id: "unit".to_owned(),
+                        value: json!("percent"),
+                    },
+                    tuifana_model::OverrideProperty {
+                        id: "decimals".to_owned(),
+                        value: json!(0),
+                    },
+                    tuifana_model::OverrideProperty {
+                        id: "custom.cellOptions".to_owned(),
+                        value: json!({"type": "gauge"}),
+                    },
+                    tuifana_model::OverrideProperty {
+                        id: "thresholds".to_owned(),
+                        value: json!({
+                            "mode": "absolute",
+                            "steps": [
+                                {"value": null, "color": "green"},
+                                {"value": 70.0, "color": "yellow"},
+                                {"value": 85.0, "color": "red"}
+                            ]
+                        }),
+                    },
+                ],
+            },
+            tuifana_model::FieldOverride {
+                matcher: tuifana_model::MatcherConfig {
+                    id: "byName".to_owned(),
+                    options: json!("Errors"),
+                },
+                properties: vec![
+                    tuifana_model::OverrideProperty {
+                        id: "unit".to_owned(),
+                        value: json!("percent"),
+                    },
+                    tuifana_model::OverrideProperty {
+                        id: "decimals".to_owned(),
+                        value: json!(2),
+                    },
+                    tuifana_model::OverrideProperty {
+                        id: "custom.cellOptions".to_owned(),
+                        value: json!({"type": "color-background"}),
+                    },
+                    tuifana_model::OverrideProperty {
+                        id: "thresholds".to_owned(),
+                        value: json!({
+                            "mode": "absolute",
+                            "steps": [
+                                {"value": null, "color": "green"},
+                                {"value": 0.5, "color": "yellow"},
+                                {"value": 1.5, "color": "red"}
+                            ]
+                        }),
+                    },
+                ],
+            },
+            tuifana_model::FieldOverride {
+                matcher: tuifana_model::MatcherConfig {
+                    id: "byName".to_owned(),
+                    options: json!("Trend"),
+                },
+                properties: vec![tuifana_model::OverrideProperty {
+                    id: "custom.cellOptions".to_owned(),
+                    value: json!({"type": "sparkline"}),
+                }],
+            },
+        ],
+    };
+    panel.options = json!({
+        "footer": { "show": true, "reducer": ["mean"] },
+        "sortBy": [{ "displayName": "p99", "desc": true }]
+    });
+    panel
+}
+
+/// Deterministic table frame for `demo_table_panel`.
+#[must_use]
+pub fn demo_table_frames() -> Vec<DataFrame> {
+    let mut df = DataFrame::new("slo_table");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::string(
+        "Service",
+        vec![
+            Some("checkout".to_owned()),
+            Some("api-gateway".to_owned()),
+            Some("auth".to_owned()),
+            Some("search".to_owned()),
+            Some("billing".to_owned()),
+        ],
+    ));
+    df.fields.push(Field::number(
+        "p99",
+        vec![Some(142.3), Some(91.4), Some(48.2), Some(63.8), Some(31.5)],
+    ));
+    df.fields.push(Field::number(
+        "Load",
+        vec![Some(91.0), Some(74.0), Some(42.0), Some(66.0), Some(28.0)],
+    ));
+    df.fields.push(Field::number(
+        "Errors",
+        vec![Some(2.14), Some(0.62), Some(0.08), Some(0.31), Some(0.02)],
+    ));
+    df.fields.push(Field::string(
+        "Trend",
+        vec![
+            Some("20,35,48,92,142,110,88".to_owned()),
+            Some("40,44,52,80,91,72,58".to_owned()),
+            Some("45,48,46,49,48,47,48".to_owned()),
+            Some("30,38,44,55,60,64,63".to_owned()),
+            Some("32,31,30,33,31,32,31".to_owned()),
+        ],
+    ));
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -570,6 +744,7 @@ pub fn demo_dashboard() -> Dashboard {
             demo_state_timeline_panel(),
             demo_row_panel(101, "Status, Distribution & Tables", 24),
             demo_status_history_panel(),
+            demo_table_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),
@@ -592,6 +767,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
         "demo:worker_saturation" => demo_bargauge_frames(range),
         "demo:service_states" => demo_state_timeline_frames(range),
         "demo:probe_history" => demo_status_history_frames(range),
+        "demo:service_slo_table" => demo_table_frames(),
         _ => demo_timeseries_frames(range),
     }
 }
