@@ -8,6 +8,7 @@ pub mod herdr;
 pub mod herdr_publish;
 pub mod listener;
 pub mod story;
+pub mod work_remote;
 
 use std::future::Future;
 use std::pin::Pin;

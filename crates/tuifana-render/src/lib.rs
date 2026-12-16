@@ -15,6 +15,7 @@ pub mod panels;
 pub mod svg;
 pub mod text;
 pub mod theme;
+pub mod work_board;
 
 pub use dashboard::{
     DashboardRenderInput, DashboardRenderOutput, DashboardViewOptions, DashboardZoom, PanelSlot,
