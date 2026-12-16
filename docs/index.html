@@ -63,7 +63,7 @@ footer strong{color:var(--snow);font-weight:600}
 <main>
 <div class="intro">
 <h1>Grafana dashboards, drawn in your terminal</h1>
-<p>TUIFANA draws Grafana panels as text cells. It is open source, written in Rust, and early: eight of the 14 core panel types work, on built-in demo data. Connecting to real servers comes later.</p>
+<p>TUIFANA draws Grafana panels as text cells. It is open source, written in Rust, and early: 12 of the 14 core panel types work, on built-in demo data. Connecting to real servers comes later.</p>
 </div>
 <div class="bar">
 <div class="width"><label for="w">Terminal width</label><input id="w" type="range" min="48" max="160" step="8" value="128"><output id="wo" for="w">128 columns</output></div>
@@ -72,7 +72,7 @@ footer strong{color:var(--snow);font-weight:600}
 <label><input type="radio" name="t" value="paper">Paper</label>
 <label><input type="radio" name="t" value="mono">No colour</label></fieldset>
 </div>
-<div class="stage" id="stage" tabindex="0" aria-label="Dashboard preview"><canvas id="c" role="img" aria-label="TUIFANA demo dashboard: request latency chart, service availability, resource gauges, worker pool bars a service health timeline, probe history and a service table."></canvas></div>
+<div class="stage" id="stage" tabindex="0" aria-label="Dashboard preview"><canvas id="c" role="img" aria-label="TUIFANA demo dashboard: request latency chart, service availability, resource gauges, worker pool bars a service health timeline, probe history, a service table, a donut, bars and a heatmap."></canvas></div>
 <p class="note">One frame of the program's real output on made-up demo data. Drag the width and the layout adapts, as it does when you resize a terminal.</p>
 <details class="text"><summary>Show this frame as text</summary><pre id="txt"></pre></details>
 
@@ -91,8 +91,8 @@ cargo run -- demo</code></pre></section>
 
 <section><h2>Where it stands</h2>
 <div class="state">
-<div><h3>Works today</h3><ul><li>Time series</li><li>Stat</li><li>Gauge</li><li>Bar gauge</li><li>State timeline</li><li>Status history</li><li>Table</li><li>Rows</li><li>Opening dashboard files, without their data yet</li></ul></div>
-<div class="next"><h3>Next, in this order</h3><ul><li>Pie, bar, heatmap, histogram, map, text</li><li>Mouse, keyboard and zoom</li><li>Coding agents can find, read and show panels</li><li>Live data from Prometheus, then Grafana</li><li>Combined views across dashboards</li></ul></div>
+<div><h3>Works today</h3><ul><li>Time series</li><li>Stat</li><li>Gauge</li><li>Bar gauge</li><li>State timeline</li><li>Status history</li><li>Table</li><li>Pie and donut</li><li>Bar chart</li><li>Heatmap</li><li>Text</li><li>Rows</li><li>Opening dashboard files, without their data yet</li></ul></div>
+<div class="next"><h3>Next, in this order</h3><ul><li>Histogram and map</li><li>Mouse, keyboard and zoom</li><li>Coding agents can find, read and show panels</li><li>Live data from Prometheus, then Grafana</li><li>Combined views across dashboards</li></ul></div>
 </div></section>
 
 <section><h2>Read more</h2>
