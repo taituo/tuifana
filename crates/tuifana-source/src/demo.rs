@@ -413,6 +413,70 @@ pub fn demo_bargauge_frames(range: TimeRange) -> Vec<DataFrame> {
     vec![df]
 }
 
+/// Build the demo `state-timeline` panel (service health transitions with gap).
+#[must_use]
+pub fn demo_state_timeline_panel() -> Panel {
+    let mut panel = Panel::new(5, "Service Health Timeline", PanelType::StateTimeline);
+    panel.grid_pos = GridPos {
+        x: 12,
+        y: 17,
+        w: 12,
+        h: 7,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:service_states".to_owned()),
+        legend_format: None,
+        interval: Some("2m".to_owned()),
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:service_states"}),
+    }];
+    panel
+}
+
+/// Deterministic frames for `state-timeline` (3 services with OK, DEGRADED, DOWN, and an outage gap).
+#[must_use]
+pub fn demo_state_timeline_frames(range: TimeRange) -> Vec<DataFrame> {
+    let n = 25usize;
+    let step = range.duration_ms() / (n as i64 - 1).max(1);
+    let mut times = Vec::with_capacity(n);
+    let mut api = Vec::with_capacity(n);
+    let mut db = Vec::with_capacity(n);
+    let mut cache = Vec::with_capacity(n);
+
+    for i in 0..n {
+        times.push(Some(range.from_ms + (i as i64) * step));
+        api.push(Some(if (10..15).contains(&i) {
+            "DEGRADED".to_owned()
+        } else if (15..18).contains(&i) {
+            "DOWN".to_owned()
+        } else {
+            "OK".to_owned()
+        }));
+        db.push(if (12..16).contains(&i) {
+            None
+        } else if (8..12).contains(&i) {
+            Some("WARN".to_owned())
+        } else {
+            Some("OK".to_owned())
+        });
+        cache.push(Some(if i >= 18 {
+            "WARMING".to_owned()
+        } else {
+            "OK".to_owned()
+        }));
+    }
+
+    let mut df = DataFrame::new("service_states");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::time("Time", times));
+    df.fields.push(Field::string("api-gateway", api));
+    df.fields.push(Field::string("postgres-primary", db));
+    df.fields.push(Field::string("redis-cluster", cache));
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -441,6 +505,7 @@ pub fn demo_dashboard() -> Dashboard {
             demo_stat_panel(),
             demo_gauge_panel(),
             demo_bargauge_panel(),
+            demo_state_timeline_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),
@@ -461,6 +526,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
         "demo:availability_pct" => demo_stat_frames(range),
         "demo:resource_pressure" => demo_gauge_frames(range),
         "demo:worker_saturation" => demo_bargauge_frames(range),
+        "demo:service_states" => demo_state_timeline_frames(range),
         _ => demo_timeseries_frames(range),
     }
 }

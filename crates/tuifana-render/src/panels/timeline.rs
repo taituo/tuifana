@@ -1,0 +1,648 @@
+//! State-Timeline and Status-History panel renderers.
+//!
+//! - `state-timeline`: merges contiguous identical states into colored horizontal
+//!   spans with state labels centered inside each span when they fit, leaving gaps empty.
+//! - `status-history`: renders discrete per-bucket status tiles across time.
+
+use crate::chart::axes::paint_time_x_axis;
+use crate::chrome::{ChromeLayout, paint_empty_state, paint_error_body, paint_panel_chrome};
+use crate::output::{HitKind, HitRegion, PanelRenderInput, PanelRenderOutput, SizeClass};
+use crate::text::{set_cell, text_width, write_text, write_text_right};
+use crate::theme::Theme;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::{Modifier, Style};
+use tuifana_frame::FieldKind;
+use tuifana_model::{
+    Rgb, ThresholdSeverity, TimeRange, apply_value_mappings, format_value, parse_color_spec,
+    resolve_field_config, sanitize_terminal_text,
+};
+
+#[derive(Debug, Clone)]
+pub(crate) struct StatePoint {
+    pub time_ms: i64,
+    pub state: Option<ResolvedState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ResolvedState {
+    pub label: String,
+    pub glyph: &'static str,
+    pub rgb: Rgb,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct StateLane {
+    pub name: String,
+    pub points: Vec<StatePoint>,
+}
+
+/// Render a Grafana `state-timeline` panel (merged spans with labels inside).
+#[must_use]
+pub fn render_state_timeline(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
+    render_timeline_impl(input, false)
+}
+
+/// Render a Grafana `status-history` panel (discrete status cells across time).
+#[must_use]
+pub fn render_status_history(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
+    render_timeline_impl(input, true)
+}
+
+fn render_timeline_impl(input: &PanelRenderInput<'_>, discrete_cells: bool) -> PanelRenderOutput {
+    let area = Rect::new(0, 0, input.size.width, input.size.height);
+    let mut buffer = Buffer::empty(area);
+    let mut hit_regions = Vec::new();
+    let size_class = SizeClass::from_size(input.size);
+    let chrome = paint_panel_chrome(input, &mut buffer, &mut hit_regions, size_class);
+
+    if let Some(err) = input.context.error {
+        if area.height == 1 {
+            let msg = format!("✖ {}: {err}", input.panel.title);
+            write_text(
+                &mut buffer,
+                chrome.body.x,
+                chrome.body.y,
+                chrome.body.width,
+                &msg,
+                input.theme.crit_style(),
+            );
+        } else {
+            paint_error_body(&mut buffer, chrome.body, err, input.theme);
+        }
+        return PanelRenderOutput {
+            buffer,
+            hit_regions,
+            size_class,
+            plot_area: None,
+            x_domain: None,
+            y_domain: None,
+            y_right_domain: None,
+            notices: Vec::new(),
+        };
+    }
+
+    let lanes = extract_lanes(input);
+    let has_any = lanes
+        .iter()
+        .any(|l| l.points.iter().any(|p| p.state.is_some()));
+
+    if size_class == SizeClass::Tiny || chrome.body.height <= 2 {
+        render_tiny_timeline(input, &mut buffer, chrome, &lanes);
+        return PanelRenderOutput {
+            buffer,
+            hit_regions,
+            size_class,
+            plot_area: Some(chrome.body),
+            x_domain: compute_lane_range(&lanes, input.context.time_range)
+                .map(|r| (r.from_ms as f64, r.to_ms as f64)),
+            y_domain: None,
+            y_right_domain: None,
+            notices: Vec::new(),
+        };
+    }
+
+    let body = chrome.body;
+    if !has_any {
+        let no_val = input
+            .panel
+            .field_config
+            .defaults
+            .no_value
+            .as_deref()
+            .unwrap_or("No data");
+        paint_empty_state(&mut buffer, body, no_val, input.theme);
+        return PanelRenderOutput {
+            buffer,
+            hit_regions,
+            size_class,
+            plot_area: Some(body),
+            x_domain: input
+                .context
+                .time_range
+                .map(|r| (r.from_ms as f64, r.to_ms as f64)),
+            y_domain: None,
+            y_right_domain: None,
+            notices: Vec::new(),
+        };
+    }
+
+    let Some(x_range) = compute_lane_range(&lanes, input.context.time_range) else {
+        paint_empty_state(&mut buffer, body, "No data", input.theme);
+        return PanelRenderOutput {
+            buffer,
+            hit_regions,
+            size_class,
+            plot_area: Some(body),
+            x_domain: None,
+            y_domain: None,
+            y_right_domain: None,
+            notices: Vec::new(),
+        };
+    };
+
+    let show_x_rule = size_class == SizeClass::Full && body.height >= 7;
+    let x_axis_h: u16 = if body.height >= 4 {
+        1 + u16::from(show_x_rule)
+    } else {
+        0
+    };
+    let lanes_h = body.height.saturating_sub(x_axis_h).max(1);
+
+    let max_label_w = lanes
+        .iter()
+        .map(|l| text_width(&l.name))
+        .max()
+        .unwrap_or(6)
+        .min(usize::from(body.width / 3)) as u16;
+    let label_col_w = if max_label_w > 0 {
+        max_label_w.saturating_add(2)
+    } else {
+        0
+    };
+    let plot_x = body.x.saturating_add(label_col_w);
+    let plot_w = body.width.saturating_sub(label_col_w);
+    if plot_w < 6 {
+        paint_empty_state(&mut buffer, body, "Too narrow", input.theme);
+        return PanelRenderOutput {
+            buffer,
+            hit_regions,
+            size_class,
+            plot_area: None,
+            x_domain: None,
+            y_domain: None,
+            y_right_domain: None,
+            notices: Vec::new(),
+        };
+    }
+
+    let plot_area = Rect::new(plot_x, body.y, plot_w, lanes_h);
+    hit_regions.push(HitRegion {
+        rect: plot_area,
+        kind: HitKind::PlotArea,
+    });
+
+    let stride: u16 = if usize::from(lanes_h) > lanes.len() * 2 {
+        2
+    } else {
+        1
+    };
+    let max_lanes = (usize::from(lanes_h) / usize::from(stride)).max(1);
+    let overflowed = lanes.len() > max_lanes;
+    let shown = if overflowed && max_lanes >= 2 {
+        max_lanes - 1
+    } else {
+        lanes.len().min(max_lanes)
+    };
+
+    for (idx, lane) in lanes.iter().take(shown).enumerate() {
+        let y = body.y.saturating_add((idx as u16).saturating_mul(stride));
+        if y >= plot_area.bottom() {
+            break;
+        }
+        write_text(
+            &mut buffer,
+            body.x,
+            y,
+            max_label_w,
+            &lane.name,
+            input.theme.panel_surface_style(),
+        );
+        if discrete_cells {
+            paint_status_history_lane(&mut buffer, plot_x, y, plot_w, lane, x_range, input.theme);
+        } else {
+            paint_state_timeline_lane(&mut buffer, plot_x, y, plot_w, lane, x_range, input.theme);
+        }
+    }
+
+    if overflowed {
+        let omitted = lanes.len().saturating_sub(shown);
+        let y = plot_area.bottom().saturating_sub(1);
+        write_text(
+            &mut buffer,
+            body.x,
+            y,
+            body.width,
+            &format!("+{omitted} more"),
+            input.theme.fog_style(),
+        );
+    }
+
+    // Shared crosshair highlight
+    if let Some(ch_ms) = input.context.crosshair_time_ms
+        && ch_ms >= x_range.from_ms
+        && ch_ms <= x_range.to_ms
+        && x_range.duration_ms() > 0
+    {
+        let frac =
+            ((ch_ms - x_range.from_ms) as f64 / (x_range.duration_ms() as f64)).clamp(0.0, 1.0);
+        let cx = plot_x.saturating_add((frac * f64::from(plot_w.saturating_sub(1))).round() as u16);
+        for ry in plot_area.top()..plot_area.bottom() {
+            set_cell(&mut buffer, cx, ry, "│", input.theme.ember_style());
+        }
+    }
+
+    if x_axis_h > 0 {
+        hit_regions.push(HitRegion {
+            rect: Rect::new(plot_area.x, plot_area.bottom(), plot_area.width, x_axis_h),
+            kind: HitKind::XAxis,
+        });
+        paint_time_x_axis(
+            &mut buffer,
+            plot_area,
+            plot_area.bottom(),
+            show_x_rule,
+            false,
+            false,
+            x_range,
+            input.theme,
+        );
+    }
+
+    PanelRenderOutput {
+        buffer,
+        hit_regions,
+        size_class,
+        plot_area: Some(plot_area),
+        x_domain: Some((x_range.from_ms as f64, x_range.to_ms as f64)),
+        y_domain: None,
+        y_right_domain: None,
+        notices: Vec::new(),
+    }
+}
+
+fn paint_state_timeline_lane(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    width: u16,
+    lane: &StateLane,
+    x_range: TimeRange,
+    theme: &Theme,
+) {
+    let w = usize::from(width);
+    if w == 0 || x_range.duration_ms() <= 0 {
+        return;
+    }
+
+    // Sample each terminal column honestly via carry-forward from observed timestamps
+    // WITHOUT carrying across explicit `None` gaps!
+    let mut cols: Vec<Option<ResolvedState>> = vec![None; w];
+    for (ci, slot) in cols.iter_mut().enumerate() {
+        let frac = (ci as f64 + 0.5) / (w as f64);
+        let t = x_range.from_ms + (frac * (x_range.duration_ms() as f64)).round() as i64;
+        *slot = state_at_time(&lane.points, t);
+    }
+
+    // Merge contiguous equal states into spans `[start..end)`
+    let mut i = 0usize;
+    while i < w {
+        let Some(st) = cols.get(i).and_then(Option::as_ref) else {
+            i += 1;
+            continue;
+        };
+        let mut j = i + 1;
+        while j < w && cols.get(j).and_then(Option::as_ref) == Some(st) {
+            j += 1;
+        }
+        let span_w = (j - i) as u16;
+        let sx = x.saturating_add(i as u16);
+
+        let span_style = if theme.is_no_color() {
+            Style::default().add_modifier(Modifier::REVERSED)
+        } else {
+            let bg = theme.adapt_rgb(st.rgb);
+            let fg = theme.contrasting_fg(st.rgb);
+            Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD)
+        };
+
+        for dx in 0..span_w {
+            set_cell(buf, sx.saturating_add(dx), y, " ", span_style);
+        }
+
+        // Crisp left/right span edge delimiters so state transitions and gaps remain
+        // unmistakable even in plain text and Mono without color.
+        let has_right_gap = j < w && cols.get(j).and_then(Option::as_ref).is_none();
+        let inner_x;
+        let inner_w;
+        if span_w >= 3 {
+            set_cell(buf, sx, y, "▏", span_style);
+            if has_right_gap && span_w >= 4 {
+                set_cell(buf, sx.saturating_add(span_w - 1), y, "▕", span_style);
+                inner_x = sx.saturating_add(1);
+                inner_w = span_w.saturating_sub(2);
+            } else {
+                inner_x = sx.saturating_add(1);
+                inner_w = span_w.saturating_sub(1);
+            }
+        } else {
+            inner_x = sx;
+            inner_w = span_w;
+        }
+
+        // Write state label inside the span when it fits (with glyph fallback for narrow spans).
+        let full_label = format!("{} {}", st.glyph, st.label);
+        let full_w = text_width(&full_label) as u16;
+        let short_w = text_width(&st.label) as u16;
+        if inner_w >= full_w {
+            let lx = inner_x.saturating_add(inner_w.saturating_sub(full_w) / 2);
+            write_text(buf, lx, y, full_w, &full_label, span_style);
+        } else if inner_w >= short_w {
+            let lx = inner_x.saturating_add(inner_w.saturating_sub(short_w) / 2);
+            write_text(buf, lx, y, short_w, &st.label, span_style);
+        } else if inner_w >= 1 {
+            let lx = inner_x.saturating_add(inner_w / 2);
+            write_text(buf, lx, y, 1, st.glyph, span_style);
+        }
+
+        i = j;
+    }
+}
+
+fn paint_status_history_lane(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    width: u16,
+    lane: &StateLane,
+    x_range: TimeRange,
+    theme: &Theme,
+) {
+    let w = usize::from(width);
+    if w == 0 || x_range.duration_ms() <= 0 {
+        return;
+    }
+
+    // Discrete buckets: 3-cell wide tiles separated by 1-cell gaps (`[●] [▲] [✖]`) when wide enough,
+    // or compact 1-cell tiles when narrow.
+    let (tile_w, step_w) = if w >= 24 {
+        (3usize, 4usize)
+    } else if w >= 12 {
+        (2usize, 3usize)
+    } else {
+        (1usize, 1usize)
+    };
+    let buckets = (w / step_w).max(1);
+
+    for b in 0..buckets {
+        let frac = (b as f64 + 0.5) / (buckets as f64);
+        let t = x_range.from_ms + (frac * (x_range.duration_ms() as f64)).round() as i64;
+        let bx = x.saturating_add((b * step_w) as u16);
+        let bw = (tile_w as u16).min(x.saturating_add(width).saturating_sub(bx));
+        let Some(st) = state_at_time(&lane.points, t) else {
+            for dx in 0..bw {
+                set_cell(buf, bx.saturating_add(dx), y, "·", theme.ridge_style());
+            }
+            continue;
+        };
+
+        let style = if theme.is_no_color() {
+            Style::default().add_modifier(Modifier::REVERSED)
+        } else {
+            Style::default()
+                .fg(theme.contrasting_fg(st.rgb))
+                .bg(theme.adapt_rgb(st.rgb))
+                .add_modifier(Modifier::BOLD)
+        };
+        for dx in 0..bw {
+            set_cell(buf, bx.saturating_add(dx), y, " ", style);
+        }
+        if bw >= 3 && text_width(&st.label) <= usize::from(bw) {
+            let lw = text_width(&st.label) as u16;
+            let lx = bx.saturating_add(bw.saturating_sub(lw) / 2);
+            write_text(buf, lx, y, lw, &st.label, style);
+        } else {
+            let lx = bx.saturating_add(bw / 2);
+            write_text(buf, lx, y, 1, st.glyph, style);
+        }
+    }
+}
+
+fn state_at_time(points: &[StatePoint], t: i64) -> Option<ResolvedState> {
+    if points.is_empty() {
+        return None;
+    }
+    let idx = points.partition_point(|p| p.time_ms <= t);
+    if idx == 0 {
+        let first = points.first()?;
+        // Only match near the first point if there's only 1 point or within half-interval.
+        if points.len() == 1 {
+            return first.state.clone();
+        }
+        return None;
+    }
+    points.get(idx - 1).and_then(|p| p.state.clone())
+}
+
+fn extract_lanes(input: &PanelRenderInput<'_>) -> Vec<StateLane> {
+    let mut lanes = Vec::new();
+    let mut series_idx = 0usize;
+
+    for frame in input.frames {
+        let Some(time_field) = frame.first_time_field() else {
+            continue;
+        };
+        let n = time_field.len();
+        for field in &frame.fields {
+            if field.kind() == FieldKind::Time {
+                continue;
+            }
+            let raw_name = field.display_name(frame.name.as_deref());
+            let cfg = resolve_field_config(
+                &input.panel.field_config,
+                &raw_name,
+                field.kind().as_grafana_type(),
+                frame.ref_id.as_deref(),
+                field.config.as_ref(),
+            );
+            let name = sanitize_terminal_text(
+                cfg.display_name
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&raw_name),
+            );
+            let mut points = Vec::with_capacity(n.min(field.len()));
+            for i in 0..n.min(field.len()) {
+                let Some(t) = time_field.as_time(i) else {
+                    continue;
+                };
+                let state = match field.kind() {
+                    FieldKind::String => field
+                        .as_str(i)
+                        .map(|s| resolve_string_state(s, &cfg, series_idx, input.theme)),
+                    FieldKind::Number | FieldKind::Boolean => field
+                        .as_f64(i)
+                        .filter(|v| v.is_finite())
+                        .map(|v| resolve_numeric_state(v, &cfg, series_idx, input.theme)),
+                    FieldKind::Time => None,
+                };
+                points.push(StatePoint { time_ms: t, state });
+            }
+            lanes.push(StateLane { name, points });
+            series_idx += 1;
+        }
+    }
+    lanes
+}
+
+fn resolve_string_state(
+    raw: &str,
+    cfg: &tuifana_model::FieldConfig,
+    idx: usize,
+    theme: &Theme,
+) -> ResolvedState {
+    let clean = sanitize_terminal_text(raw);
+    let mapped = apply_value_mappings(&cfg.mappings, None, Some(&clean));
+    let label = mapped
+        .as_ref()
+        .and_then(|m| m.text.clone())
+        .map(|s| sanitize_terminal_text(&s))
+        .unwrap_or_else(|| clean.clone());
+    let lower = label.to_ascii_lowercase();
+    let (default_glyph, default_rgb) = if lower.contains("ok")
+        || lower.contains("up")
+        || lower.contains("healthy")
+        || lower.contains("pass")
+    {
+        (ThresholdSeverity::Ok.glyph(), theme.ok_rgb)
+    } else if lower.contains("warn") || lower.contains("degrad") || lower.contains("slow") {
+        (ThresholdSeverity::Warn.glyph(), theme.warn_rgb)
+    } else if lower.contains("crit")
+        || lower.contains("down")
+        || lower.contains("err")
+        || lower.contains("fail")
+    {
+        (ThresholdSeverity::Crit.glyph(), theme.crit_rgb)
+    } else {
+        ("▪", theme.series_rgb(idx))
+    };
+
+    let rgb = mapped
+        .as_ref()
+        .and_then(|m| m.color.as_deref())
+        .and_then(parse_color_spec)
+        .and_then(|s| theme.resolve_color_spec(s))
+        .unwrap_or(default_rgb);
+
+    ResolvedState {
+        label,
+        glyph: default_glyph,
+        rgb,
+    }
+}
+
+fn resolve_numeric_state(
+    val: f64,
+    cfg: &tuifana_model::FieldConfig,
+    idx: usize,
+    theme: &Theme,
+) -> ResolvedState {
+    let mapped = apply_value_mappings(&cfg.mappings, Some(val), None);
+    let tmatch = cfg.thresholds.evaluate(val, None);
+
+    let label = mapped
+        .as_ref()
+        .and_then(|m| m.text.clone())
+        .map(|s| sanitize_terminal_text(&s))
+        .unwrap_or_else(|| format_value(val, cfg.unit.as_deref(), cfg.decimals).text);
+
+    let glyph = tmatch.as_ref().map(|m| m.severity.glyph()).unwrap_or("▪");
+
+    let rgb = mapped
+        .as_ref()
+        .and_then(|m| m.color.as_deref())
+        .and_then(parse_color_spec)
+        .and_then(|s| theme.resolve_color_spec(s))
+        .or_else(|| {
+            tmatch
+                .as_ref()
+                .and_then(|m| parse_color_spec(&m.color))
+                .and_then(|s| theme.resolve_color_spec(s))
+        })
+        .unwrap_or_else(|| theme.series_rgb(idx));
+
+    ResolvedState { label, glyph, rgb }
+}
+
+fn compute_lane_range(lanes: &[StateLane], explicit: Option<TimeRange>) -> Option<TimeRange> {
+    if let Some(r) = explicit
+        && r.duration_ms() > 0
+    {
+        return Some(r);
+    }
+    let mut lo = i64::MAX;
+    let mut hi = i64::MIN;
+    for lane in lanes {
+        for p in &lane.points {
+            lo = lo.min(p.time_ms);
+            hi = hi.max(p.time_ms);
+        }
+    }
+    if lo == i64::MAX || hi == i64::MIN {
+        return explicit;
+    }
+    if lo == hi {
+        return Some(TimeRange::new(
+            lo.saturating_sub(30_000),
+            hi.saturating_add(30_000),
+        ));
+    }
+    Some(TimeRange::new(lo, hi))
+}
+
+fn render_tiny_timeline(
+    input: &PanelRenderInput<'_>,
+    buf: &mut Buffer,
+    chrome: ChromeLayout,
+    lanes: &[StateLane],
+) {
+    let body = chrome.body;
+    if body.width == 0 || body.height == 0 {
+        return;
+    }
+    let theme = input.theme;
+    let last_state = lanes
+        .first()
+        .and_then(|l| l.points.iter().rev().find_map(|p| p.state.as_ref()));
+
+    let val_str = last_state.map_or_else(
+        || "No data".to_owned(),
+        |st| format!("{} {}", st.glyph, st.label),
+    );
+    let suffix = if lanes.len() > 1 {
+        format!("{val_str} +{}", lanes.len() - 1)
+    } else {
+        val_str
+    };
+    let val_style = last_state.map_or_else(
+        || theme.fog_style(),
+        |st| {
+            if theme.is_no_color() {
+                Style::default().add_modifier(Modifier::BOLD)
+            } else {
+                Style::default()
+                    .fg(theme.adapt_rgb(st.rgb))
+                    .bg(theme.ice())
+                    .add_modifier(Modifier::BOLD)
+            }
+        },
+    );
+    let val_w = (text_width(&suffix) as u16).min(body.width);
+    write_text_right(
+        buf,
+        body.x.saturating_add(body.width),
+        body.y,
+        val_w,
+        &suffix,
+        val_style,
+    );
+    let rem = body.width.saturating_sub(val_w).saturating_sub(1);
+    if rem > 0 {
+        let title = if input.panel.title.is_empty() {
+            input.panel.panel_type.as_str()
+        } else {
+            input.panel.title.as_str()
+        };
+        write_text(buf, body.x, body.y, rem, title, theme.title_style());
+    }
+}

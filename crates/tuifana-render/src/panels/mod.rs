@@ -4,6 +4,7 @@ pub mod bargauge;
 pub mod gauge;
 pub mod row;
 pub mod stat;
+pub mod timeline;
 pub mod timeseries;
 
 use crate::chrome::{paint_empty_state, paint_error_body, paint_panel_chrome};
@@ -24,6 +25,7 @@ pub fn dispatch_panel(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
         PanelType::Stat => stat::render_stat(input),
         PanelType::Gauge => gauge::render_gauge(input),
         PanelType::BarGauge => bargauge::render_bargauge(input),
+        PanelType::StateTimeline => timeline::render_state_timeline(input),
         PanelType::Timeseries => timeseries::render_timeseries(input),
         _ => render_fallback_table(input),
     }
