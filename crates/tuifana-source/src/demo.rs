@@ -423,6 +423,33 @@ pub fn demo_state_timeline_panel() -> Panel {
         w: 12,
         h: 7,
     };
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            mappings: vec![tuifana_model::ValueMapping::Value {
+                options: [
+                    ("OK", "green"),
+                    ("WARN", "yellow"),
+                    ("DEGRADED", "yellow"),
+                    ("DOWN", "red"),
+                    ("WARMING", "blue"),
+                ]
+                .into_iter()
+                .map(|(k, c)| {
+                    (
+                        k.to_owned(),
+                        tuifana_model::MappingResult {
+                            text: None,
+                            color: Some(c.to_owned()),
+                            index: None,
+                        },
+                    )
+                })
+                .collect(),
+            }],
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
+    };
     panel.targets = vec![QueryTarget {
         ref_id: "A".to_owned(),
         datasource: None,
@@ -486,6 +513,27 @@ pub fn demo_status_history_panel() -> Panel {
         y: 25,
         w: 12,
         h: 7,
+    };
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            mappings: vec![tuifana_model::ValueMapping::Value {
+                options: [("OK", "green"), ("WRN", "yellow"), ("ERR", "red")]
+                    .into_iter()
+                    .map(|(k, c)| {
+                        (
+                            k.to_owned(),
+                            tuifana_model::MappingResult {
+                                text: None,
+                                color: Some(c.to_owned()),
+                                index: None,
+                            },
+                        )
+                    })
+                    .collect(),
+            }],
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
     };
     panel.targets = vec![QueryTarget {
         ref_id: "A".to_owned(),
@@ -740,7 +788,10 @@ pub fn demo_piechart_panel() -> Panel {
         },
         overrides: Vec::new(),
     };
-    panel.options = json!({ "pieType": "donut" });
+    panel.options = json!({
+        "pieType": "donut",
+        "reduceOptions": { "values": true, "calcs": ["lastNotNull"] }
+    });
     panel
 }
 

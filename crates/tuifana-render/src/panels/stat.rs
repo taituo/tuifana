@@ -359,23 +359,23 @@ fn paint_stat_tile(
         show_pct_change && item.percent_change.is_some() && bot_y.saturating_sub(top_y) >= 3;
     if has_pct && let Some(pct) = item.percent_change {
         let pct_y = bot_y.saturating_sub(1);
-        let sign = if pct >= 0.0 { "+" } else { "" };
-        let arrow = if pct > 0.5 {
+        let arrow = if pct > 1e-12 {
             "↗"
-        } else if pct < -0.5 {
+        } else if pct < -1e-12 {
             "↘"
         } else {
             "→"
         };
-        let pct_text = format!("{arrow} {sign}{pct:.1}%");
+        let pct_str = format_percent_change(pct);
+        let pct_text = format!("{arrow} {pct_str}");
         let pw = (text_width(&pct_text) as u16).min(tile.width);
         let px = tile.x.saturating_add(tile.width.saturating_sub(pw) / 2);
         let pct_style = if theme.is_no_color() {
             sub_style
         } else {
-            let c = if pct > 0.5 {
+            let c = if pct > 1e-12 {
                 theme.ok()
-            } else if pct < -0.5 {
+            } else if pct < -1e-12 {
                 theme.warn()
             } else {
                 theme.fog()
@@ -398,6 +398,36 @@ fn paint_stat_tile(
         item.display_value.clone()
     };
     paint_big_text(buf, digit_area, &shown, size, value_style);
+}
+
+/// Format a percent change with ~3 significant digits and no signed zero for non-zero
+/// values (e.g. `-0.00369%`, `+0.012%`, `0%`, never `-0.0%` or `+0.0%`).
+fn format_percent_change(pct: f64) -> String {
+    if !pct.is_finite() || pct.abs() < 1e-12 {
+        return "0%".to_owned();
+    }
+    let abs = pct.abs();
+    let sign = if pct > 0.0 { "+" } else { "-" };
+    let formatted = if abs >= 100.0 {
+        format!("{abs:.0}")
+    } else {
+        let exp = abs.log10().floor() as i32;
+        let decimals = (2 - exp).clamp(0, 8) as usize;
+        trim_trailing_zeros(format!("{abs:.decimals$}"))
+    };
+    format!("{sign}{formatted}%")
+}
+
+fn trim_trailing_zeros(mut s: String) -> String {
+    if s.contains('.') {
+        while s.ends_with('0') {
+            s.pop();
+        }
+        if s.ends_with('.') {
+            s.pop();
+        }
+    }
+    s
 }
 
 fn render_tiny_stat(

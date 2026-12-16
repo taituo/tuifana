@@ -184,11 +184,21 @@ fn collect_slices(
         .and_then(CalcKind::from_grafana_name)
         .unwrap_or(CalcKind::LastNotNull);
 
+    let reduce_values = input
+        .panel
+        .options
+        .get("reduceOptions")
+        .and_then(|r| r.get("values"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+
     let mut raw_slices: Vec<(String, f64, FieldConfig)> = Vec::new();
     let mut skipped_non_positive = 0usize;
 
-    // Case 1: Categorical frame (1 string label column + 1 numeric value column)
-    if let Some(frame) = input.frames.first()
+    // Case 1: Categorical row-per-slice mode (honored ONLY when `reduceOptions.values == true`,
+    // matching Grafana's default of `values: false` which reduces each numeric field to one slice).
+    if reduce_values
+        && let Some(frame) = input.frames.first()
         && input.frames.len() == 1
         && let Some(str_field) = frame.fields.iter().find(|f| f.kind() == FieldKind::String)
         && let Some(num_field) = frame.fields.iter().find(|f| f.kind() == FieldKind::Number)

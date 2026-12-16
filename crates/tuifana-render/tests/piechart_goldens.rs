@@ -41,7 +41,10 @@ fn piechart_goldens_full_compact_tiny_and_edges() {
     common::assert_golden("piechart_full_donut_72x14", &full);
 
     let mut solid_pie = panel.clone();
-    solid_pie.options = json!({ "pieType": "pie" });
+    solid_pie.options = json!({
+        "pieType": "pie",
+        "reduceOptions": { "values": true, "calcs": ["lastNotNull"] }
+    });
     let compact = render_panel(&PanelRenderInput {
         panel: &solid_pie,
         frames: &frames,

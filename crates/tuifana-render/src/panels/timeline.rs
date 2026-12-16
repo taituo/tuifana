@@ -14,7 +14,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use tuifana_frame::FieldKind;
 use tuifana_model::{
-    Rgb, ThresholdSeverity, TimeRange, apply_value_mappings, format_value, parse_color_spec,
+    Rgb, TimeRange, apply_value_mappings, classify_threshold_color, format_value, parse_color_spec,
     resolve_field_config, sanitize_terminal_text,
 };
 
@@ -779,15 +779,29 @@ fn extract_lanes(input: &PanelRenderInput<'_>) -> Vec<StateLane> {
     lanes
 }
 
-/// Deterministic palette index derived strictly from a normalized state label so
-/// identical states always share the exact same color across every lane.
-fn state_color_index(normalized_label: &str) -> usize {
+/// Deterministic neutral palette color derived strictly from a normalized state label so
+/// identical unmapped states always share the exact same color across every lane without
+/// colliding with semantic `ok`/`warn`/`crit` threshold colors.
+fn neutral_state_rgb(normalized_label: &str, theme: &Theme) -> Rgb {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for &b in normalized_label.as_bytes() {
         hash ^= u64::from(b);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
-    (hash as usize) % 12
+    let neutral: Vec<Rgb> = theme
+        .series_rgb
+        .iter()
+        .copied()
+        .filter(|&c| c != theme.ok_rgb && c != theme.warn_rgb && c != theme.crit_rgb)
+        .collect();
+    if neutral.is_empty() {
+        theme.series_rgb((hash as usize) % theme.series_rgb.len().max(1))
+    } else {
+        neutral
+            .get((hash as usize) % neutral.len())
+            .copied()
+            .unwrap_or(theme.unknown_rgb)
+    }
 }
 
 fn resolve_string_state(
@@ -802,42 +816,32 @@ fn resolve_string_state(
         .and_then(|m| m.text.clone())
         .map(|s| sanitize_terminal_text(&s))
         .unwrap_or_else(|| clean.clone());
-    let lower = label.to_ascii_lowercase();
-    let (default_glyph, default_rgb) = if lower.contains("ok")
-        || lower.contains("up")
-        || lower.contains("healthy")
-        || lower.contains("pass")
-    {
-        (ThresholdSeverity::Ok.glyph(), theme.ok_rgb)
-    } else if lower.contains("warn")
-        || lower == "wrn"
-        || lower.contains("degrad")
-        || lower.contains("slow")
-        || lower.contains("alert")
-    {
-        (ThresholdSeverity::Warn.glyph(), theme.warn_rgb)
-    } else if lower.contains("crit")
-        || lower.contains("down")
-        || lower.contains("err")
-        || lower.contains("fail")
-    {
-        (ThresholdSeverity::Crit.glyph(), theme.crit_rgb)
-    } else {
-        ("▪", theme.series_rgb(state_color_index(&lower)))
-    };
 
-    let rgb = mapped
-        .as_ref()
-        .and_then(|m| m.color.as_deref())
+    // Never guess semantic ok/warn/crit colors from words like "OK" or "WRN" when a
+    // dashboard sets no mappings; honor explicit mappings or fixed colors, otherwise
+    // assign a deterministic neutral series color per distinct state label.
+    let mapped_color_str = mapped.as_ref().and_then(|m| m.color.as_deref());
+    let rgb = mapped_color_str
         .and_then(parse_color_spec)
         .and_then(|s| theme.resolve_color_spec(s))
-        .unwrap_or(default_rgb);
+        .or_else(|| {
+            cfg.color
+                .as_ref()
+                .filter(|c| c.mode == "fixed")
+                .and_then(|c| c.fixed_color.as_deref())
+                .and_then(parse_color_spec)
+                .and_then(|s| theme.resolve_color_spec(s))
+        })
+        .unwrap_or_else(|| neutral_state_rgb(&label.to_ascii_lowercase(), theme));
 
-    ResolvedState {
-        label,
-        glyph: default_glyph,
-        rgb,
-    }
+    let glyph = mapped_color_str
+        .map(|c| match classify_threshold_color(c) {
+            tuifana_model::ThresholdSeverity::Unknown => "▪",
+            sev => sev.glyph(),
+        })
+        .unwrap_or("▪");
+
+    ResolvedState { label, glyph, rgb }
 }
 
 fn resolve_numeric_state(
@@ -867,7 +871,7 @@ fn resolve_numeric_state(
                 .and_then(|m| parse_color_spec(&m.color))
                 .and_then(|s| theme.resolve_color_spec(s))
         })
-        .unwrap_or_else(|| theme.series_rgb(state_color_index(&label.to_ascii_lowercase())));
+        .unwrap_or_else(|| neutral_state_rgb(&label.to_ascii_lowercase(), theme));
 
     ResolvedState { label, glyph, rgb }
 }

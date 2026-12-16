@@ -1,12 +1,12 @@
 # heatmap_negative (56x14, class=full)
 ┌────────────────────────────────────────────────────────┐
 │  Latency Distribution Heatmap          ms  ○ demo  now │
-│   25 ms ┤                      ▀                       │
+│   50 ms ┤                      ▀                       │
 │         │                                              │
 │         │                                              │
-│    0 ms ┤               ▀                              │
+│         │               ▀                              │
 │         │                                            ▀ │
-│         │       ▀                     ▀                │
+│    0 ms ┤       ▀                     ▀                │
 │         │                                              │
 │         │                                              │
 │         │                                     ▀        │

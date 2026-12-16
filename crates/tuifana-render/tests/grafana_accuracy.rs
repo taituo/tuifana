@@ -9,11 +9,20 @@ use tuifana_render::{PanelRenderInput, RenderContext, Theme, buffer_to_plain_tex
 
 const ATLAS_DASHBOARD: &str = include_str!("../../../examples/panel-atlas.json");
 const ATLAS_RECORDED: &str = include_str!("fixtures/grafana_11_4/panel-atlas.recorded.json");
+const INCIDENT_DASHBOARD: &str = include_str!("../../../examples/incident-room.json");
+const INCIDENT_RECORDED: &str = include_str!("fixtures/grafana_11_4/incident-room.recorded.json");
 
 fn load_atlas_panel(panel_id: u32) -> Option<(Panel, tuifana_frame::RecordedFrames)> {
     let dash = parse_dashboard_json(ATLAS_DASHBOARD).ok()?;
     let panel = dash.panels.into_iter().find(|p| p.id == panel_id)?;
     let recorded = parse_recorded_frames_json(ATLAS_RECORDED).ok()?;
+    Some((panel, recorded))
+}
+
+fn load_incident_panel(panel_id: u32) -> Option<(Panel, tuifana_frame::RecordedFrames)> {
+    let dash = parse_dashboard_json(INCIDENT_DASHBOARD).ok()?;
+    let panel = dash.panels.into_iter().find(|p| p.id == panel_id)?;
+    let recorded = parse_recorded_frames_json(INCIDENT_RECORDED).ok()?;
     Some((panel, recorded))
 }
 
@@ -257,4 +266,254 @@ fn bug5_barchart_and_histogram_no_stray_white_blocks_below_zero() {
             }
         }
     }
+}
+
+/// Bug (6): stat panel must never print `-0.0%` or `+0.0%` for small non-zero percent changes;
+/// on recorded availability panel 3 it must match Grafana's `-0.00369%` and `0.012%`.
+#[test]
+fn bug6_stat_percent_change_never_prints_signed_zero() {
+    let Some((panel, recorded)) = load_atlas_panel(3) else {
+        panic!("panel 3 fixture missing");
+    };
+    let frames = recorded.frames_for_panel(3);
+    let theme = Theme::kaamos();
+    let out = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &frames,
+        theme: &theme,
+        size: Size::new(100, 16),
+        context: RenderContext {
+            time_range: recorded.time_range,
+            ..RenderContext::default()
+        },
+    });
+    let text = buffer_to_plain_text(&out.buffer);
+    assert!(
+        !text.contains("-0.0%") && !text.contains("+0.0%"),
+        "stat printed signed zero for non-zero change:\n{text}"
+    );
+    assert!(
+        text.contains("-0.00369%"),
+        "stat missing -0.00369% for checkout:\n{text}"
+    );
+    assert!(
+        text.contains("+0.012%"),
+        "stat missing +0.012% for search:\n{text}"
+    );
+}
+
+/// Bug (7): axis ticks must strictly use round steps (1, 2, 2.5, 5 * 10^k) — never awkward
+/// fractions like `166.7 ms`, `83.3 ms`, or `333.3 c/m` — and write `0` instead of `0K req/s`.
+#[test]
+fn bug7_axis_ticks_use_round_steps_and_plain_zero() {
+    let theme = Theme::kaamos();
+
+    // Panel 1 of panel-atlas: dual axis (ms left, req/s right)
+    let Some((p1, rec1)) = load_atlas_panel(1) else {
+        panic!("panel 1 fixture missing");
+    };
+    let out1 = render_panel(&PanelRenderInput {
+        panel: &p1,
+        frames: &rec1.frames_for_panel(1),
+        theme: &theme,
+        size: Size::new(100, 18),
+        context: RenderContext {
+            time_range: rec1.time_range,
+            ..RenderContext::default()
+        },
+    });
+    let text1 = buffer_to_plain_text(&out1.buffer);
+    for forbidden in ["166.7", "83.3", " 0K req/s"] {
+        assert!(
+            !text1.contains(forbidden),
+            "panel 1 contains awkward axis tick '{forbidden}':\n{text1}"
+        );
+    }
+
+    // Panel 5 of incident-room: 5xx % left, Orders/m (c/m) right
+    let Some((p5, rec5)) = load_incident_panel(5) else {
+        panic!("incident panel 5 fixture missing");
+    };
+    let out5 = render_panel(&PanelRenderInput {
+        panel: &p5,
+        frames: &rec5.frames_for_panel(5),
+        theme: &theme,
+        size: Size::new(100, 18),
+        context: RenderContext {
+            time_range: rec5.time_range,
+            ..RenderContext::default()
+        },
+    });
+    let text5 = buffer_to_plain_text(&out5.buffer);
+    assert!(
+        !text5.contains("333.3") && !text5.contains("166.7"),
+        "incident panel 5 contains awkward c/m tick:\n{text5}"
+    );
+
+    // Direct axis builder verification across forced-min ranges.
+    for (hi, unit) in [
+        (250.0, Some("ms")),
+        (450.0, Some("cpm")),
+        (1000.0, Some("reqps")),
+    ] {
+        for max_ticks in 3..=6 {
+            let ax = tuifana_render::axis::build_numeric_axis(
+                0.0,
+                hi,
+                Some(0.0),
+                None,
+                max_ticks,
+                unit,
+                None,
+            );
+            let exp = ax.step.log10().floor();
+            let norm_step = ax.step / 10.0_f64.powf(exp);
+            let is_nice = [1.0, 2.0, 2.5, 5.0, 10.0]
+                .iter()
+                .any(|&m| (norm_step - m).abs() < 1e-6);
+            assert!(
+                is_nice,
+                "step {} (mantissa {norm_step}) for 0..{hi} ({max_ticks} ticks) is not in 1/2/2.5/5",
+                ax.step
+            );
+            for t in &ax.ticks {
+                assert!(
+                    !t.label.contains("0K "),
+                    "zero tick must not contain '0K ': {:?}",
+                    t.label
+                );
+            }
+        }
+    }
+}
+
+/// Bug (8): piechart must honor `options.reduceOptions.values`: when false (Grafana default),
+/// reduce each numeric field to a single slice; when true, emit one slice per row.
+#[test]
+fn bug8_piechart_honors_reduce_options_values() {
+    let Some((mut panel, recorded)) = load_atlas_panel(9) else {
+        panic!("panel 9 fixture missing");
+    };
+    let frames = recorded.frames_for_panel(9);
+    let theme = Theme::kaamos();
+
+    // Explicitly `values: false` -> Grafana reduces the single numeric field `Requests` to 1 slice.
+    panel.options = serde_json::json!({
+        "pieType": "donut",
+        "reduceOptions": { "values": false, "calcs": ["lastNotNull"] }
+    });
+    let out_false = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &frames,
+        theme: &theme,
+        size: Size::new(80, 16),
+        context: RenderContext::default(),
+    });
+    let txt_false = buffer_to_plain_text(&out_false.buffer);
+    assert!(
+        txt_false.contains("Requests") && !txt_false.contains("eu-north-1"),
+        "reduceOptions.values=false must reduce to single Requests slice, not per-row regions:\n{txt_false}"
+    );
+
+    // Explicitly `values: true` -> one slice per row (regions).
+    panel.options = serde_json::json!({
+        "pieType": "donut",
+        "reduceOptions": { "values": true, "calcs": ["lastNotNull"] }
+    });
+    let out_true = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &frames,
+        theme: &theme,
+        size: Size::new(80, 16),
+        context: RenderContext::default(),
+    });
+    let txt_true = buffer_to_plain_text(&out_true.buffer);
+    assert!(
+        txt_true.contains("eu-north-1") && txt_true.contains("us-east-1"),
+        "reduceOptions.values=true must emit per-row regional slices:\n{txt_true}"
+    );
+}
+
+/// Bug (9): when a dashboard sets no mappings on state-timeline / status-history, TUIFANA
+/// must never guess ok/warn/crit colors from words like "OK" or "WRN".
+#[test]
+fn bug9_timeline_does_not_guess_colors_without_mappings() {
+    let Some((mut panel, recorded)) = load_incident_panel(7) else {
+        panic!("incident panel 7 fixture missing");
+    };
+    let frames = recorded.frames_for_panel(7);
+    let theme = Theme::kaamos();
+    let ctx = RenderContext {
+        time_range: recorded.time_range,
+        ..RenderContext::default()
+    };
+
+    // Strip all mappings so dashboard defines none.
+    panel.field_config.defaults.mappings.clear();
+    let out_unmapped = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &frames,
+        theme: &theme,
+        size: Size::new(84, 14),
+        context: ctx.clone(),
+    });
+    let ok_bg = theme.adapt_rgb(theme.ok_rgb);
+    let warn_bg = theme.adapt_rgb(theme.warn_rgb);
+    let crit_bg = theme.adapt_rgb(theme.crit_rgb);
+    let plot = out_unmapped.plot_area.unwrap_or_default();
+    let mut guessed_semantic_bg = false;
+    for cy in plot.top()..plot.bottom() {
+        for cx in plot.left()..plot.right() {
+            if let Some(cell) = out_unmapped.buffer.cell((cx, cy))
+                && (cell.bg == ok_bg || cell.bg == warn_bg || cell.bg == crit_bg)
+            {
+                guessed_semantic_bg = true;
+            }
+        }
+    }
+    assert!(
+        !guessed_semantic_bg,
+        "unmapped status-history guessed ok/warn/crit colors from OK/WRN/ERR words!"
+    );
+
+    // With explicit mappings, OK/WRN/ERR MUST honor green/yellow/red.
+    panel.field_config.defaults.mappings = vec![tuifana_model::ValueMapping::Value {
+        options: [("OK", "green"), ("WRN", "yellow"), ("ERR", "red")]
+            .into_iter()
+            .map(|(k, c)| {
+                (
+                    k.to_owned(),
+                    tuifana_model::MappingResult {
+                        text: None,
+                        color: Some(c.to_owned()),
+                        index: None,
+                    },
+                )
+            })
+            .collect(),
+    }];
+    let out_mapped = render_panel(&PanelRenderInput {
+        panel: &panel,
+        frames: &frames,
+        theme: &theme,
+        size: Size::new(84, 14),
+        context: ctx,
+    });
+    let plot_m = out_mapped.plot_area.unwrap_or_default();
+    let mut saw_ok = false;
+    let mut saw_warn = false;
+    let mut saw_crit = false;
+    for cy in plot_m.top()..plot_m.bottom() {
+        for cx in plot_m.left()..plot_m.right() {
+            if let Some(cell) = out_mapped.buffer.cell((cx, cy)) {
+                saw_ok |= cell.bg == ok_bg;
+                saw_warn |= cell.bg == warn_bg;
+                saw_crit |= cell.bg == crit_bg;
+            }
+        }
+    }
+    assert!(
+        saw_ok && saw_warn && saw_crit,
+        "explicit mappings must render green/yellow/red (ok={saw_ok}, warn={saw_warn}, crit={saw_crit})"
+    );
 }

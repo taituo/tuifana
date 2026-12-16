@@ -387,7 +387,17 @@ pub fn format_axis_ticks_consistent(values: &[f64], unit: Option<&str>, step: f6
         .map(f64::abs)
         .fold(0.0_f64, f64::max);
 
-    let (scale_mul, prefix, suffix) = axis_scale_for_unit(classify_unit(unit), max_abs);
+    let kind = classify_unit(unit);
+    let has_si_magnitude_prefix = matches!(
+        kind,
+        UnitKind::RateSiSuffix(_)
+            | UnitKind::SiSuffix(_)
+            | UnitKind::Short
+            | UnitKind::Currency(_)
+            | UnitKind::None
+            | UnitKind::Unknown(_)
+    );
+    let (scale_mul, prefix, suffix) = axis_scale_for_unit(kind, max_abs);
     let scaled_step = (step * scale_mul).abs();
     let decimals = infer_scaled_tick_decimals(scaled_step);
 
@@ -399,6 +409,10 @@ pub fn format_axis_ticks_consistent(values: &[f64], unit: Option<&str>, step: f6
             }
             let scaled = raw * scale_mul;
             let clean = if scaled.abs() < 1e-12 { 0.0 } else { scaled };
+            // Never write nonsensical SI-prefixed zeroes like "0K req/s"; write plain "0".
+            if clean == 0.0 && has_si_magnitude_prefix && (scale_mul - 1.0).abs() > 1e-9 {
+                return "0".to_owned();
+            }
             let num = format_tick_number(clean, decimals);
             if prefix.is_empty() {
                 format!("{num}{suffix}")
@@ -888,9 +902,9 @@ mod tests {
         assert_eq!(close_ms[0].text, "100.2 ms");
         assert_eq!(close_ms[1].text, "100.4 ms");
 
-        // Axis ticks for reqps never concatenate "Kreq/s".
+        // Axis ticks for reqps write plain "0" instead of "0K req/s" and never "Kreq/s".
         let rate_ticks = format_axis_ticks_consistent(&[0.0, 500.0, 1000.0], Some("reqps"), 500.0);
-        assert_eq!(rate_ticks, vec!["0K req/s", "0.5K req/s", "1K req/s"]);
+        assert_eq!(rate_ticks, vec!["0", "0.5K req/s", "1K req/s"]);
     }
 
     #[test]

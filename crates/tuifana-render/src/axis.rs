@@ -95,61 +95,16 @@ pub fn build_numeric_axis(
         }
     }
 
-    let raw_step = (hi - lo) / ((target_ticks - 1) as f64);
-    let step = nice_number(raw_step, true);
-
-    let nice_min = if forced_min.is_some() {
-        lo
-    } else {
-        (lo / step).floor() * step
-    };
-    let nice_max = if forced_max.is_some() {
-        hi
-    } else {
-        (hi / step).ceil() * step
-    };
-
-    let span = (nice_max - nice_min).max(1e-12);
-    let mut raw_ticks: Vec<(f64, f64)> = Vec::new();
-    let tick_step: f64;
-
-    if forced_min.is_some() || forced_max.is_some() {
-        // Generate evenly distributed clean ticks inside forced bounds.
-        let intervals = (target_ticks - 1).max(1);
-        tick_step = span / (intervals as f64);
-        for i in 0..=intervals {
-            let norm = (i as f64) / (intervals as f64);
-            let v = nice_min + span * norm;
-            raw_ticks.push((v, norm));
-        }
-    } else {
-        let count = ((nice_max - nice_min) / step).round().clamp(1.0, 16.0) as usize;
-        // Thin ticks if nice rounding produced slightly more than target_ticks
-        let stride = if count + 1 > target_ticks {
-            ((count + 1) as f64 / target_ticks as f64).ceil() as usize
-        } else {
-            1
-        };
-        let stride = stride.max(1);
-        tick_step = step * (stride as f64);
-        let mut i = 0usize;
-        while i <= count {
-            let v = nice_min + (i as f64) * step;
-            let norm = ((v - nice_min) / span).clamp(0.0, 1.0);
-            raw_ticks.push((v, norm));
-            i += stride;
-        }
-        // Always include the top bound for visual framing
-        if raw_ticks
-            .last()
-            .is_none_or(|&(_, n)| (n - 1.0).abs() > 0.05)
-        {
-            raw_ticks.push((nice_max, 1.0));
-        }
-    }
+    let (step, nice_min, nice_max, raw_ticks) = choose_round_axis_ticks(
+        lo,
+        hi,
+        forced_min.is_some(),
+        forced_max.is_some(),
+        target_ticks,
+    );
 
     let raw_vals: Vec<f64> = raw_ticks.iter().map(|&(v, _)| v).collect();
-    let labels = format_axis_ticks_consistent(&raw_vals, unit, tick_step);
+    let labels = format_axis_ticks_consistent(&raw_vals, unit, step);
     let ticks: Vec<NumericTick> = raw_ticks
         .into_iter()
         .zip(labels)
@@ -163,6 +118,95 @@ pub fn build_numeric_axis(
         log_base: None,
         ticks,
     }
+}
+
+/// Choose a round tick step strictly from `1, 2, 2.5, 5 * 10^k` and produce ticks at
+/// exact multiples of that step inside `[nice_min, nice_max]`. Never divides forced bounds
+/// into awkward fractional steps like `83.3`, `166.7`, or `333.3`.
+fn choose_round_axis_ticks(
+    lo: f64,
+    hi: f64,
+    lo_forced: bool,
+    hi_forced: bool,
+    target_ticks: usize,
+) -> (f64, f64, f64, Vec<(f64, f64)>) {
+    const MANTISSAS: [f64; 4] = [1.0, 2.0, 2.5, 5.0];
+    let raw_span = (hi - lo).abs().max(1e-12);
+    let raw_step = raw_span / ((target_ticks.saturating_sub(1).max(1)) as f64);
+    let base_exp = raw_step.log10().floor() as i32;
+
+    let mut chosen_step = nice_number(raw_step, true);
+    let mut chosen_min = if lo_forced {
+        lo
+    } else {
+        (lo / chosen_step).floor() * chosen_step
+    };
+    let mut chosen_max = if hi_forced {
+        hi
+    } else {
+        (hi / chosen_step).ceil() * chosen_step
+    };
+
+    // Find the smallest nice step (1, 2, 2.5, 5 * 10^k) whose multiples fit within `target_ticks`.
+    'search: for exp_off in -1..=4 {
+        let pow10 = 10.0_f64.powi(base_exp + exp_off);
+        for &m in &MANTISSAS {
+            let cand = m * pow10;
+            if cand <= 0.0 || !cand.is_finite() {
+                continue;
+            }
+            let nmin = if lo_forced {
+                lo
+            } else {
+                (lo / cand).floor() * cand
+            };
+            let nmax = if hi_forced {
+                hi
+            } else {
+                (hi / cand).ceil() * cand
+            };
+            let eps = cand * 1e-6;
+            let k_start = ((nmin - eps) / cand).ceil() as i64;
+            let k_end = ((nmax + eps) / cand).floor() as i64;
+            let count = if k_end >= k_start {
+                (k_end - k_start + 1) as usize
+            } else {
+                0
+            };
+            if count >= 2 && count <= target_ticks {
+                chosen_step = cand;
+                chosen_min = nmin;
+                chosen_max = nmax;
+                break 'search;
+            }
+        }
+    }
+
+    let span = (chosen_max - chosen_min).max(1e-12);
+    let eps = chosen_step * 1e-6;
+    let k_start = ((chosen_min - eps) / chosen_step).ceil() as i64;
+    let k_end = ((chosen_max + eps) / chosen_step).floor() as i64;
+
+    let mut raw_ticks: Vec<(f64, f64)> = Vec::new();
+    if k_end >= k_start && (k_end - k_start) < 32 {
+        for k in k_start..=k_end {
+            let mut v = (k as f64) * chosen_step;
+            if v.abs() < chosen_step * 1e-9 {
+                v = 0.0;
+            }
+            let norm = ((v - chosen_min) / span).clamp(0.0, 1.0);
+            raw_ticks.push((v, norm));
+        }
+    }
+
+    // Degenerate fallback only if forced bounds contain < 2 multiples of any round step.
+    if raw_ticks.len() < 2 {
+        raw_ticks.clear();
+        raw_ticks.push((chosen_min, 0.0));
+        raw_ticks.push((chosen_max, 1.0));
+    }
+
+    (chosen_step, chosen_min, chosen_max, raw_ticks)
 }
 
 fn build_log_axis(
