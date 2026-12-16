@@ -217,10 +217,15 @@ with sync_playwright() as pw:
                     if "rawFrameContent" in t:
                         q["rawFrameContent"] = t["rawFrameContent"]
                     queries.append(q)
-                recorded_bundle["panels"][str(pid)] = post_json(
-                    f"{base_url}/api/ds/query",
-                    {"queries": queries, "from": str(from_ms), "to": str(to_ms)},
-                )
+                if any(t.get("scenarioId") == "raw_frame" for t in targets):
+                    # raw_frame is resolved in Grafana's browser code, so its server cannot answer it.
+                    # Both sides then use the same fixture frames.
+                    recorded_bundle["panels"][str(pid)] = fixture["panels"][str(pid)]
+                else:
+                    recorded_bundle["panels"][str(pid)] = post_json(
+                        f"{base_url}/api/ds/query",
+                        {"queries": queries, "from": str(from_ms), "to": str(to_ms)},
+                    )
 
             solo_url = (
                 f"{base_url}/d-solo/{uid}/{suite}"
