@@ -1,0 +1,225 @@
+//! Deterministic demo dashboards and time-series generators.
+//!
+//! Uses fixed reference timestamps and deterministic analytic + PRNG waveforms
+//! so golden tests and `tuifana render` produce identical output on every run.
+
+use serde_json::json;
+use tuifana_frame::{DataFrame, Field};
+use tuifana_model::{
+    Annotation, Dashboard, FieldConfig, FieldConfigSource, FieldCustomConfig, GradientMode,
+    GridPos, LegendDisplayMode, LegendOptions, LegendPlacement, Panel, PanelType, QueryTarget,
+    RawTimeRange, SpanNulls, ThresholdMode, ThresholdStep, ThresholdsConfig, ThresholdsStyleConfig,
+    ThresholdsStyleMode, TimeRange,
+};
+
+/// Canonical demo reference time: `2024-12-16T12:00:00Z`.
+pub const DEMO_NOW_MS: i64 = 1_734_350_400_000;
+
+/// Default demo time window: 1 hour ending at `DEMO_NOW_MS` (`11:00`–`12:00 UTC`).
+#[must_use]
+pub const fn demo_time_range() -> TimeRange {
+    TimeRange::new(DEMO_NOW_MS - 3_600_000, DEMO_NOW_MS)
+}
+
+/// Deterministic 64-bit SplitMix PRNG for reproducible synthetic jitter.
+#[derive(Debug, Clone)]
+pub struct DeterministicRng {
+    state: u64,
+}
+
+impl DeterministicRng {
+    #[must_use]
+    pub const fn new(seed: u64) -> Self {
+        Self { state: seed }
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    /// Uniform float in `[-1.0, 1.0]`.
+    pub fn next_signed_unit(&mut self) -> f64 {
+        let bits = self.next_u64() >> 11;
+        let unit = (bits as f64) / ((1_u64 << 53) as f64);
+        unit * 2.0 - 1.0
+    }
+}
+
+/// Build the primary showcase timeseries panel ("API Request Latency").
+#[must_use]
+pub fn demo_timeseries_panel() -> Panel {
+    let mut panel = Panel::new(1, "API Request Latency", PanelType::Timeseries);
+    panel.grid_pos = GridPos {
+        x: 0,
+        y: 0,
+        w: 24,
+        h: 10,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:api_latency_ms".to_owned()),
+        legend_format: Some("{{service}}".to_owned()),
+        interval: Some("15s".to_owned()),
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:api_latency_ms"}),
+    }];
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            unit: Some("ms".to_owned()),
+            decimals: Some(1),
+            min: Some(0.0),
+            max: None,
+            thresholds: ThresholdsConfig {
+                mode: ThresholdMode::Absolute,
+                steps: vec![
+                    ThresholdStep {
+                        value: None,
+                        color: "green".to_owned(),
+                    },
+                    ThresholdStep {
+                        value: Some(80.0),
+                        color: "yellow".to_owned(),
+                    },
+                    ThresholdStep {
+                        value: Some(120.0),
+                        color: "red".to_owned(),
+                    },
+                ],
+            },
+            custom: FieldCustomConfig {
+                fill_opacity: Some(18),
+                gradient_mode: GradientMode::Opacity,
+                span_nulls: SpanNulls::Never,
+                thresholds_style: ThresholdsStyleConfig {
+                    mode: ThresholdsStyleMode::Dashed,
+                },
+                ..FieldCustomConfig::default()
+            },
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
+    };
+    let legend = LegendOptions {
+        show_legend: true,
+        display_mode: LegendDisplayMode::List,
+        placement: LegendPlacement::Bottom,
+        calcs: vec!["lastNotNull".to_owned(), "max".to_owned()],
+    };
+    panel.options = json!({ "legend": legend });
+    panel
+}
+
+/// Generate deterministic frames for the showcase timeseries panel across `range`.
+///
+/// Includes:
+/// - `api-gateway`: smooth wave + sharp transient spike to ~134 ms (proves min-max preservation)
+/// - `auth-service`: steady mid-band latency (~35-58 ms)
+/// - `billing-worker`: lower latency with an explicit 6-minute outage gap (proves gaps stay gaps)
+#[must_use]
+pub fn demo_timeseries_frames(range: TimeRange) -> Vec<DataFrame> {
+    let sample_count: usize = 241; // 15s step over 1h
+    let span_ms = range.duration_ms().max(1_000);
+    let mut times = Vec::with_capacity(sample_count);
+    let mut gw = Vec::with_capacity(sample_count);
+    let mut auth = Vec::with_capacity(sample_count);
+    let mut billing = Vec::with_capacity(sample_count);
+
+    let mut rng = DeterministicRng::new(0x701F_A4A0_0001);
+
+    for i in 0..sample_count {
+        let frac = (i as f64) / ((sample_count - 1) as f64);
+        let t = range.from_ms + (frac * (span_ms as f64)).round() as i64;
+        times.push(Some(t));
+
+        let phase = frac * std::f64::consts::TAU;
+
+        // api-gateway: diurnal swell + crisp spike around t = 62% of window
+        let mut gw_val = 48.0 + 18.0 * (phase * 1.5).sin() + 6.0 * (phase * 4.0).cos();
+        gw_val += rng.next_signed_unit() * 2.8;
+        if i == 149 {
+            gw_val = 134.6; // sharp single-sample spike above crit threshold!
+        } else if i == 148 || i == 150 {
+            gw_val = 96.2;
+        }
+        gw.push(Some(gw_val.max(4.0)));
+
+        // auth-service: moderate oscillation
+        let auth_val = 32.0
+            + 11.0 * (phase * 2.0 + 0.8).sin()
+            + 4.0 * (phase * 5.0).sin()
+            + rng.next_signed_unit() * 1.8;
+        auth.push(Some(auth_val.max(5.0)));
+
+        // billing-worker: explicit gap from indices 88..112 (~6 minutes of missing telemetry)
+        if (88..112).contains(&i) {
+            billing.push(None);
+        } else {
+            let bill_val = 19.0 + 7.5 * (phase * 1.2 + 2.1).cos() + rng.next_signed_unit() * 1.4;
+            billing.push(Some(bill_val.max(3.0)));
+        }
+    }
+
+    let mut frame = DataFrame::new("api_latency");
+    frame.ref_id = Some("A".to_owned());
+    frame.meta.executed_query = Some("demo:api_latency_ms".to_owned());
+    frame.fields.push(Field::time("Time", times));
+    frame.fields.push(Field::number("api-gateway", gw));
+    frame.fields.push(Field::number("auth-service", auth));
+    frame.fields.push(Field::number("billing-worker", billing));
+    vec![frame]
+}
+
+/// Deterministic annotation for the demo dashboard (deployment marker at 11:25 UTC).
+#[must_use]
+pub fn demo_annotations(range: TimeRange) -> Vec<Annotation> {
+    let deploy_t = range.from_ms + (range.duration_ms() * 5) / 12;
+    vec![Annotation {
+        time_ms: deploy_t,
+        time_end_ms: None,
+        title: "deploy v2.14".to_owned(),
+        text: "Rolled out api-gateway v2.14.0".to_owned(),
+        tags: vec!["deploy".to_owned()],
+        color: None,
+    }]
+}
+
+/// Construct the deterministic demo dashboard.
+#[must_use]
+pub fn demo_dashboard() -> Dashboard {
+    let range = demo_time_range();
+    Dashboard {
+        uid: "demo-overview".to_owned(),
+        title: "TUIFANA Demo — Polar Night Telemetry".to_owned(),
+        tags: vec!["demo".to_owned(), "kaamos".to_owned()],
+        timezone: "utc".to_owned(),
+        refresh: Some("5s".to_owned()),
+        time: RawTimeRange {
+            from: "now-1h".to_owned(),
+            to: "now".to_owned(),
+        },
+        variables: Vec::new(),
+        panels: vec![demo_timeseries_panel()],
+        annotations: demo_annotations(range),
+        links: Vec::new(),
+        schema_version: 39,
+    }
+}
+
+/// Deterministically resolve query data for a panel on the demo dashboard.
+#[must_use]
+pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
+    let expr = panel
+        .targets
+        .first()
+        .and_then(|t| t.expr.as_deref())
+        .unwrap_or("");
+    match expr {
+        "demo:api_latency_ms" => demo_timeseries_frames(range),
+        _ => demo_timeseries_frames(range),
+    }
+}

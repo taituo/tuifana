@@ -1,0 +1,25 @@
+//! `tuifana-render` — pure panel rendering engine.
+//!
+//! Rule: pure, no IO, no clock reads.
+//! Contract: `(panel, frames, theme, size, context) -> (ratatui::Buffer, Vec<HitRegion>, metadata)`.
+
+pub mod axis;
+pub mod canvas;
+pub mod chrome;
+pub mod output;
+pub mod panels;
+pub mod text;
+pub mod theme;
+
+pub use output::{
+    GeoViewport, HitKind, HitRegion, PanelRenderInput, PanelRenderOutput, RenderContext, SizeClass,
+    StreamMode, TableViewState, blit_buffer, buffer_to_ansi, buffer_to_plain_text,
+};
+pub use theme::{ColorMode, Theme, ThemeName};
+
+/// Primary pure entry point: render one Grafana panel into a `ratatui::Buffer`
+/// and its panel-local `HitRegion`s.
+#[must_use]
+pub fn render_panel(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
+    panels::dispatch_panel(input)
+}

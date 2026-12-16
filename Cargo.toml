@@ -1,0 +1,54 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tuifana-model",
+    "crates/tuifana-frame",
+    "crates/tuifana-source",
+    "crates/tuifana-store",
+    "crates/tuifana-render",
+    "crates/tuifana-core",
+    "crates/tuifana-agent",
+    "crates/tuifana",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.85"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[workspace.dependencies]
+# Internal workspace crates
+tuifana-model = { path = "crates/tuifana-model" }
+tuifana-frame = { path = "crates/tuifana-frame" }
+tuifana-source = { path = "crates/tuifana-source" }
+tuifana-store = { path = "crates/tuifana-store" }
+tuifana-render = { path = "crates/tuifana-render" }
+tuifana-core = { path = "crates/tuifana-core" }
+tuifana-agent = { path = "crates/tuifana-agent" }
+
+# Serialization for Grafana dashboard JSON, API responses, and agent JSON-RPC (MIT OR Apache-2.0)
+serde = { version = "1.0", features = ["derive"] }
+# JSON parser and serializer for dashboard models and wire payloads (MIT OR Apache-2.0)
+serde_json = "1.0"
+# Typed error derivation for library crates (MIT OR Apache-2.0)
+thiserror = "2.0"
+# Terminal Buffer, Rect, Cell, and Style primitives without IO backends (MIT)
+ratatui = { version = "0.29", default-features = false }
+# Unicode display width calculation to guarantee zero text overflow in cells (MIT OR Apache-2.0)
+unicode-width = "0.2"
+# Async runtime for data sources, scheduler, and socket server (MIT)
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "sync", "time"] }
+# CLI argument and subcommand parser for the tuifana binary (MIT OR Apache-2.0)
+clap = { version = "4.5", features = ["derive"] }

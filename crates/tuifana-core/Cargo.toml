@@ -1,0 +1,19 @@
+[package]
+name = "tuifana-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tuifana-frame.workspace = true
+tuifana-model.workspace = true
+tuifana-render.workspace = true
+tuifana-source.workspace = true
+tuifana-store.workspace = true
