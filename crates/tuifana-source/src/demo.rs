@@ -342,6 +342,77 @@ pub fn demo_gauge_frames(range: TimeRange) -> Vec<DataFrame> {
     vec![df]
 }
 
+/// Build the demo `bargauge` panel (horizontal LCD mode with thresholds).
+#[must_use]
+pub fn demo_bargauge_panel() -> Panel {
+    let mut panel = Panel::new(4, "Worker Pool Saturation", PanelType::BarGauge);
+    panel.grid_pos = GridPos {
+        x: 0,
+        y: 17,
+        w: 12,
+        h: 7,
+    };
+    panel.targets = vec![QueryTarget {
+        ref_id: "A".to_owned(),
+        datasource: None,
+        expr: Some("demo:worker_saturation".to_owned()),
+        legend_format: None,
+        interval: Some("1m".to_owned()),
+        hide: false,
+        raw: json!({"refId": "A", "expr": "demo:worker_saturation"}),
+    }];
+    panel.field_config = FieldConfigSource {
+        defaults: FieldConfig {
+            unit: Some("percent".to_owned()),
+            decimals: Some(1),
+            min: Some(0.0),
+            max: Some(100.0),
+            thresholds: ThresholdsConfig {
+                mode: ThresholdMode::Absolute,
+                steps: vec![
+                    ThresholdStep {
+                        value: None,
+                        color: "green".to_owned(),
+                    },
+                    ThresholdStep {
+                        value: Some(65.0),
+                        color: "yellow".to_owned(),
+                    },
+                    ThresholdStep {
+                        value: Some(85.0),
+                        color: "red".to_owned(),
+                    },
+                ],
+            },
+            ..FieldConfig::default()
+        },
+        overrides: Vec::new(),
+    };
+    panel.options = json!({
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": { "calcs": ["lastNotNull"] }
+    });
+    panel
+}
+
+/// Deterministic frames for `bargauge` (4 worker pools across ok/warn/crit).
+#[must_use]
+pub fn demo_bargauge_frames(range: TimeRange) -> Vec<DataFrame> {
+    let mut df = DataFrame::new("workers");
+    df.ref_id = Some("A".to_owned());
+    df.fields.push(Field::time("Time", vec![Some(range.to_ms)]));
+    df.fields
+        .push(Field::number("checkout-workers", vec![Some(92.4)]));
+    df.fields
+        .push(Field::number("payment-queue", vec![Some(74.8)]));
+    df.fields
+        .push(Field::number("search-indexer", vec![Some(53.2)]));
+    df.fields
+        .push(Field::number("email-dispatch", vec![Some(28.5)]));
+    vec![df]
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
@@ -369,6 +440,7 @@ pub fn demo_dashboard() -> Dashboard {
             ts,
             demo_stat_panel(),
             demo_gauge_panel(),
+            demo_bargauge_panel(),
         ],
         annotations: demo_annotations(range),
         links: Vec::new(),
@@ -388,6 +460,7 @@ pub fn query_demo_panel(panel: &Panel, range: TimeRange) -> Vec<DataFrame> {
         "demo:api_latency_ms" => demo_timeseries_frames(range),
         "demo:availability_pct" => demo_stat_frames(range),
         "demo:resource_pressure" => demo_gauge_frames(range),
+        "demo:worker_saturation" => demo_bargauge_frames(range),
         _ => demo_timeseries_frames(range),
     }
 }

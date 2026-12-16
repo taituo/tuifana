@@ -1,0 +1,11 @@
+# bargauge_compact_lcd_44x8 (44x8, class=compact)
+┌────────────────────────────────────────────┐
+│▌ Worker Pool Saturation           %  ○ now │
+│▌ checkout-wor…  ▮ ▮ ▮ ▮ ▮ ▮ ▮ ▯    ✖ 92.4% │
+│▌ payment-queue  ▮ ▮ ▮ ▮ ▮ ▮ ▯ ▯    ▲ 74.8% │
+│▌ search-index…  ▮ ▮ ▮ ▮ ▯ ▯ ▯ ▯    ● 53.2% │
+│▌ email-dispat…  ▮ ▮ ▯ ▯ ▯ ▯ ▯ ▯    ● 28.5% │
+│▌                                           │
+│▌                                           │
+│▌                                           │
+└────────────────────────────────────────────┘
