@@ -1,5 +1,6 @@
 //! Panel visualization renderers and explicit fallback table renderer.
 
+pub mod row;
 pub mod timeseries;
 
 use crate::chrome::{paint_empty_state, paint_error_body, paint_panel_chrome};
@@ -16,6 +17,7 @@ use tuifana_model::{PanelType, format_value};
 #[must_use]
 pub fn dispatch_panel(input: &PanelRenderInput<'_>) -> PanelRenderOutput {
     match input.panel.panel_type {
+        PanelType::Row => row::render_row(input),
         PanelType::Timeseries => timeseries::render_timeseries(input),
         _ => render_fallback_table(input),
     }

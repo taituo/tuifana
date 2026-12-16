@@ -256,7 +256,11 @@ fn select_panel<'a>(
     selector: Option<&str>,
 ) -> Option<&'a tuifana_model::Panel> {
     let Some(sel) = selector else {
-        return dash.panels.first();
+        return dash
+            .panels
+            .iter()
+            .find(|p| p.panel_type != tuifana_model::PanelType::Row)
+            .or_else(|| dash.panels.first());
     };
     if let Ok(id) = sel.parse::<u32>() {
         return dash.panels.iter().find(|p| p.id == id);

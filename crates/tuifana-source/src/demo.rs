@@ -188,10 +188,30 @@ pub fn demo_annotations(range: TimeRange) -> Vec<Annotation> {
     }]
 }
 
+/// Build a demo section row panel.
+#[must_use]
+pub fn demo_row_panel(id: u32, title: &str, y: u16) -> Panel {
+    let mut panel = Panel::new(id, title, PanelType::Row);
+    panel.grid_pos = GridPos {
+        x: 0,
+        y,
+        w: 24,
+        h: 1,
+    };
+    panel
+}
+
 /// Construct the deterministic demo dashboard.
 #[must_use]
 pub fn demo_dashboard() -> Dashboard {
     let range = demo_time_range();
+    let mut ts = demo_timeseries_panel();
+    ts.grid_pos = GridPos {
+        x: 0,
+        y: 1,
+        w: 24,
+        h: 10,
+    };
     Dashboard {
         uid: "demo-overview".to_owned(),
         title: "TUIFANA Demo — Polar Night Telemetry".to_owned(),
@@ -203,7 +223,7 @@ pub fn demo_dashboard() -> Dashboard {
             to: "now".to_owned(),
         },
         variables: Vec::new(),
-        panels: vec![demo_timeseries_panel()],
+        panels: vec![demo_row_panel(100, "Core Telemetry", 0), ts],
         annotations: demo_annotations(range),
         links: Vec::new(),
         schema_version: 39,
